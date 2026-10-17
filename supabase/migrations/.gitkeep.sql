@@ -1,5 +1,0 @@
--- Supabase migrations will be added in Phase 1.
--- Each migration file follows the naming convention:
---   YYYYMMDDHHMMSS_description.sql
---
--- Example: 20261018000000_create_user_profiles.sql
