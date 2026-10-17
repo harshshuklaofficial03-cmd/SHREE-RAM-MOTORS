@@ -1,0 +1,3 @@
+-- Seed data will be added in Phase 1.
+-- All seed data is clearly marked as DEMO DATA and must never
+-- contain real customer information.
