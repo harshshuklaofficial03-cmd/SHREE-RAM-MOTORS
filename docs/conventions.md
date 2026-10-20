@@ -11,16 +11,16 @@
 
 ## 2. Naming
 
-| Element | Convention | Example |
-|---------|-----------|---------|
-| Files & directories | `kebab-case` | `job-card-list.tsx` |
-| React components | `PascalCase` | `JobCardList` |
-| Functions & variables | `camelCase` | `getActiveBookings` |
-| Constants | `UPPER_SNAKE_CASE` | `DEFAULT_PAGE_SIZE` |
-| Types & interfaces | `PascalCase` | `BookingStatus` |
-| Enums | `PascalCase` (enum), `UPPER_SNAKE_CASE` (values) | `UserRole.SUPERVISOR` |
-| Database columns | `snake_case` | `created_at` |
-| API routes | `kebab-case` | `/api/job-cards` |
+| Element               | Convention                                       | Example               |
+| --------------------- | ------------------------------------------------ | --------------------- |
+| Files & directories   | `kebab-case`                                     | `job-card-list.tsx`   |
+| React components      | `PascalCase`                                     | `JobCardList`         |
+| Functions & variables | `camelCase`                                      | `getActiveBookings`   |
+| Constants             | `UPPER_SNAKE_CASE`                               | `DEFAULT_PAGE_SIZE`   |
+| Types & interfaces    | `PascalCase`                                     | `BookingStatus`       |
+| Enums                 | `PascalCase` (enum), `UPPER_SNAKE_CASE` (values) | `UserRole.SUPERVISOR` |
+| Database columns      | `snake_case`                                     | `created_at`          |
+| API routes            | `kebab-case`                                     | `/api/job-cards`      |
 
 ## 3. File Organization
 
@@ -30,9 +30,9 @@ src/
 │   ├── ui/            # Generic primitives (Button, Input, Modal)
 │   └── domain/        # Business-specific components (JobCardRow)
 ├── hooks/             # Custom React hooks
-├── lib/               # Utilities, Supabase client, helpers
+├── lib/               # Utilities, database connection, models, helpers
 ├── services/          # Data-fetching and business logic
-├── app/ or pages/     # Routes (Next.js) or screens (Expo)
+├── app/ or pages/     # Routes (Next.js Route Handlers & UI)
 └── styles/            # Global styles & Tailwind config
 ```
 
@@ -57,7 +57,7 @@ try {
 }
 ```
 
-### Server-side (Edge Functions)
+### Server-side (Route Handlers)
 
 ```typescript
 // Always return structured ApiResponse<T>
@@ -83,23 +83,21 @@ return new Response(
 
 ### Authentication
 
-- Supabase Auth handles all authentication
-- Customers use **phone OTP**
-- Staff (Supervisor, Owner) use **email + password**
-- Never store tokens in localStorage — use Supabase's built-in session management
+- Server-side authentication with secure session management
+- Staff (Supervisor, Owner) authenticate with email + password
+- Role verification performed strictly on the server; client-provided roles are never trusted
+- Session cookies stored with `HttpOnly`, `SameSite=Strict`, `Secure` flags
 
 ### Authorization
 
-- **Row Level Security (RLS)** is the primary authorization mechanism
-- Every table MUST have RLS enabled — no exceptions
-- RLS policies reference `auth.uid()` and a `user_roles` lookup
-- Edge Functions perform additional server-side permission checks for sensitive operations
+- Server-side Route Handler role guards enforce permissions for every protected endpoint
+- Owner/Admin has full operational and financial access
+- Manager/Supervisor has workshop operational access
 
 ### Data Safety
 
 - Never log sensitive data (passwords, tokens, full phone numbers)
-- All environment variables holding secrets use `SUPABASE_SERVICE_ROLE_KEY` pattern (no `NEXT_PUBLIC_` prefix)
-- Razorpay webhook signatures MUST be verified server-side
+- All environment variables holding secrets use server-side secret patterns (no `NEXT_PUBLIC_` prefix)
 - Validate and sanitize all user input
 
 ### No Mechanic Accounts

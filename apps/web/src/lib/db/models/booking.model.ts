@@ -1,0 +1,108 @@
+import mongoose, { Schema, Model } from 'mongoose';
+
+export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface IBooking {
+  bookingCode: string;
+  customerId?: mongoose.Types.ObjectId;
+  vehicleId?: mongoose.Types.ObjectId;
+  customerName: string;
+  customerPhone: string;
+  registrationNumber: string;
+  carModel: string;
+  fuelType: string;
+  serviceCategory: string;
+  preferredDate: string;
+  preferredTimeSlot: string;
+  notes?: string;
+  status: BookingStatus;
+  confirmedBy?: mongoose.Types.ObjectId;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+const BookingSchema = new Schema<IBooking>(
+  {
+    bookingCode: {
+      type: String,
+      required: true,
+      unique: true,
+      uppercase: true,
+      index: true,
+    },
+    customerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Customer',
+      default: null,
+      index: true,
+    },
+    vehicleId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Vehicle',
+      default: null,
+      index: true,
+    },
+    customerName: {
+      type: String,
+      required: [true, 'Customer name is required'],
+      trim: true,
+    },
+    customerPhone: {
+      type: String,
+      required: [true, 'Customer phone is required'],
+      trim: true,
+      index: true,
+    },
+    registrationNumber: {
+      type: String,
+      required: [true, 'Registration number is required'],
+      uppercase: true,
+      trim: true,
+      index: true,
+    },
+    carModel: {
+      type: String,
+      required: [true, 'Car model is required'],
+      trim: true,
+    },
+    fuelType: {
+      type: String,
+      default: 'PETROL',
+    },
+    serviceCategory: {
+      type: String,
+      required: [true, 'Service category is required'],
+      trim: true,
+    },
+    preferredDate: {
+      type: String,
+      required: [true, 'Preferred service date is required'],
+      index: true,
+    },
+    preferredTimeSlot: {
+      type: String,
+      required: [true, 'Preferred time slot is required'],
+    },
+    notes: {
+      type: String,
+      default: null,
+    },
+    status: {
+      type: String,
+      enum: ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'],
+      default: 'pending',
+      index: true,
+    },
+    confirmedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
+
+export const BookingModel: Model<IBooking> =
+  mongoose.models.Booking || mongoose.model<IBooking>('Booking', BookingSchema);

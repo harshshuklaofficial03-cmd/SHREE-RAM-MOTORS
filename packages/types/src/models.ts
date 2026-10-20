@@ -26,7 +26,7 @@ export interface BaseModel {
 // ── Users & Auth ─────────────────────────────
 
 export interface UserProfile extends BaseModel {
-  auth_id: string; // Supabase Auth UID
+  auth_id: string; // Auth User ID
   role: UserRole;
   full_name: string;
   email: string | null;
