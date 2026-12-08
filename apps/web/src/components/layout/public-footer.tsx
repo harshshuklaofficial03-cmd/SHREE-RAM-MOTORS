@@ -1,172 +1,129 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { WORKSHOP_CONFIG } from '@/lib/config';
-import { Wrench, MapPin, Clock, ShieldCheck, ArrowUpRight, MessageCircle } from 'lucide-react';
+import { MapPin, Clock, Mail, ArrowUpRight } from 'lucide-react';
 
 export function PublicFooter() {
   return (
-    <footer className="bg-[#0C122A] text-slate-300 border-t border-slate-800">
-      {/* Upper footer grid */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
-          {/* Brand Info */}
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#1B2A4A] flex items-center justify-center text-white border border-slate-700">
-                <Wrench className="w-5 h-5 text-[#E8701A]" />
-              </div>
-              <span className="text-lg font-black tracking-tight text-white">
-                SHREE RAM <span className="text-[#E8701A]">MOTORS</span>
+    <footer className="bg-[#0F172A] text-[#CBD5E1] border-t border-[#1E293B]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10">
+          {/* Brand Summary */}
+          <div className="md:col-span-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded bg-[#1E293B] text-white font-heading font-extrabold text-xs tracking-tight flex items-center justify-center border-b-2 border-[#EA580C]">
+                SRM
+              </span>
+              <span className="font-heading text-base font-extrabold tracking-tight text-white">
+                Shree Ram Motors
               </span>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Precision multi-brand automotive care facility specializing in preventive servicing,
-              advanced diagnostics, mechanical repairs, and OEM genuine replacement parts.
+            <p className="text-xs text-[#94A3B8] leading-relaxed max-w-sm">
+              Multi-brand passenger car servicing, computerized ECU diagnostics, brake and
+              suspension repair, and transparent digital job cards in Shantipuram, Prayagraj.
             </p>
-            <div className="pt-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-900/80 px-2.5 py-1 rounded border border-slate-800">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                GST Compliant Workshop
-              </span>
-            </div>
+            {WORKSHOP_CONFIG.hasVerifiedGstin && (
+              <p className="text-[11px] font-mono text-[#94A3B8]">
+                GSTIN: {WORKSHOP_CONFIG.gstin}
+              </p>
+            )}
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
-              Workshop Services
-            </h4>
-            <ul className="space-y-2.5 text-xs text-slate-400">
+          {/* Navigation */}
+          <div className="md:col-span-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">
+              Workshop
+            </h3>
+            <ul className="space-y-2 text-xs">
               <li>
-                <Link href="/services#periodic" className="hover:text-white transition-colors">
-                  General Periodic Servicing
+                <Link href="/services" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Services
                 </Link>
               </li>
               <li>
-                <Link href="/services#diagnostics" className="hover:text-white transition-colors">
-                  Computerized ECU Diagnostics
+                <Link href="/book" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Book a Service
                 </Link>
               </li>
               <li>
-                <Link href="/services#brakes" className="hover:text-white transition-colors">
-                  Brake Pad & Rotor Maintenance
+                <Link href="/track" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Track Service
                 </Link>
               </li>
               <li>
-                <Link href="/services#battery" className="hover:text-white transition-colors">
-                  Battery Health & Electrical Systems
+                <Link href="/gallery" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Gallery
                 </Link>
               </li>
               <li>
-                <Link href="/services#repairs" className="hover:text-white transition-colors">
-                  Clutch, Suspension & Engine Repairs
+                <Link href="/about" className="text-[#94A3B8] hover:text-white transition-colors">
+                  About Us
                 </Link>
               </li>
               <li>
-                <Link href="/services#ac" className="hover:text-white transition-colors">
-                  Air Conditioning & Refrigerant Service
-                </Link>
-              </li>
-              <li className="pt-2 border-t border-slate-800">
-                <Link href="/gallery" className="text-[#E8701A] hover:text-orange-400 font-medium transition-colors flex items-center gap-1">
-                  Workshop Photo Gallery
-                  <ArrowUpRight className="w-3 h-3" />
+                <Link href="/contact" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Contact
                 </Link>
               </li>
             </ul>
           </div>
 
-          {/* Verified Workshop Details */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
-              Workshop Location & Hours
-            </h4>
-            <div className="space-y-3 text-xs text-slate-400">
-              <div className="flex items-start gap-2.5">
-                <MapPin className="w-4 h-4 text-[#E8701A] shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-slate-500 text-[10px] uppercase font-bold block mb-0.5">
-                    Verified Location (Phaphamau)
-                  </span>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
-                    {WORKSHOP_CONFIG.address}
-                  </p>
-                  <a
-                    href={WORKSHOP_CONFIG.geo.mapsDirectionsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] text-[#E8701A] hover:underline mt-1"
-                  >
-                    Get Google Maps Directions
-                    <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                </div>
+          {/* Location & Timings */}
+          <div className="md:col-span-4 space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Location & Hours
+            </h3>
+            <div className="flex items-start gap-2.5 text-xs">
+              <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-[#CBD5E1] leading-relaxed">{WORKSHOP_CONFIG.address}</p>
+                <a
+                  href={WORKSHOP_CONFIG.geo.mapsDirectionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#FB923C] hover:text-white transition-colors font-medium"
+                >
+                  Directions on Google Maps
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
               </div>
-
-              <div className="flex items-start gap-2.5">
-                <Clock className="w-4 h-4 text-[#E8701A] shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-slate-500 text-[10px] uppercase font-bold block mb-0.5">
-                    Verified Timings (Justdial Listing)
-                  </span>
-                  <p className="text-slate-300 text-[11px]">
-                    {WORKSHOP_CONFIG.operatingHours.weekdays}
-                  </p>
-                  <p className="text-amber-400/90 text-[11px] mt-0.5">
-                    {WORKSHOP_CONFIG.operatingHours.friday}
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-1">
-                <span className="text-[10px] text-slate-500 block mb-0.5">
-                  Registration / GSTIN
-                </span>
-                <span className="font-mono text-[11px] text-slate-400">
-                  {WORKSHOP_CONFIG.gstin}
-                </span>
+            </div>
+            <div className="flex items-start gap-2.5 text-xs">
+              <Clock className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p className="text-[#CBD5E1]">{WORKSHOP_CONFIG.operatingHours.weekdays}</p>
+                <p className="text-[#94A3B8]">{WORKSHOP_CONFIG.operatingHours.friday}</p>
               </div>
             </div>
           </div>
 
-          {/* Direct Contact & WhatsApp */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
-              Direct Inquiries
-            </h4>
-            <div className="space-y-3 text-xs">
-              <div>
-                <span className="text-slate-500 text-[10px] block mb-0.5">Direct Helpline</span>
-                <span className="text-slate-200 font-mono text-[11px]">
-                  {WORKSHOP_CONFIG.phone}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] block mb-0.5">Support Email</span>
-                <span className="text-slate-200 font-mono text-[11px]">
-                  {WORKSHOP_CONFIG.email}
-                </span>
-              </div>
-
-              <div className="pt-2">
+          {/* Direct Support */}
+          <div className="md:col-span-2 space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Connect
+            </h3>
+            <div className="space-y-2 text-xs">
+              {WORKSHOP_CONFIG.hasVerifiedPhone && (
                 <a
-                  href={`https://wa.me/${WORKSHOP_CONFIG.whatsappNumber}?text=Hi%20Shree%20Ram%20Motors,%20I%20would%20like%20to%20inquire%20about%20a%20car%20service.`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600/90 hover:bg-emerald-600 text-white font-medium text-xs transition-colors"
+                  href={`tel:${WORKSHOP_CONFIG.phone.replace(/\s+/g, '')}`}
+                  className="block font-medium text-white hover:text-[#FB923C] transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4" />
-                  WhatsApp Inquiries
+                  {WORKSHOP_CONFIG.phone}
                 </a>
-              </div>
-
-              <div className="pt-3 border-t border-slate-800">
+              )}
+              <a
+                href={`mailto:${WORKSHOP_CONFIG.email}`}
+                className="inline-flex items-center gap-1.5 text-[#CBD5E1] hover:text-white transition-colors break-all"
+              >
+                <Mail className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+                <span>{WORKSHOP_CONFIG.email}</span>
+              </a>
+              <div className="pt-2 border-t border-[#1E293B]">
                 <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-1.5 text-xs text-[#E8701A] hover:underline"
+                  href="/dashboard/login"
+                  className="text-[#94A3B8] hover:text-white transition-colors"
                 >
-                  Staff Management Portal Login
-                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  Staff Portal
                 </Link>
               </div>
             </div>
@@ -174,14 +131,11 @@ export function PublicFooter() {
         </div>
       </div>
 
-      {/* Bottom Bar */}
-      <div className="border-t border-slate-800/80 bg-[#070B1F] py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
-          <p>© {new Date().getFullYear()} Shree Ram Motors. All rights reserved.</p>
-          <p className="text-[11px] text-slate-500">
-            Note: Contact numbers, address, and compliance credentials will reflect verified
-            workshop values upon deployment.
-          </p>
+      {/* Bottom Legal Bar */}
+      <div className="border-t border-[#1E293B] bg-[#0B1120]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11px] text-[#94A3B8]">
+          <p>© {new Date().getFullYear()} Shree Ram Motors, Shantipuram, Prayagraj.</p>
+          <p>Multi-brand automotive repair &amp; servicing.</p>
         </div>
       </div>
     </footer>

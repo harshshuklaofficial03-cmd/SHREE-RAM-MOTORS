@@ -1,26 +1,29 @@
-import { Wrench, ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8F9FB] p-6 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-[#1B2A4A] flex items-center justify-center text-[#E8701A] shadow-lg mb-6">
-        <Wrench className="w-8 h-8" />
+    <main className="min-h-screen flex flex-col items-center justify-center bg-[#F8FAFC] p-6 text-center">
+      <div className="w-12 h-12 rounded-lg bg-[#0F172A] flex items-center justify-center text-[#EA580C] mb-5">
+        <Wrench className="w-6 h-6" aria-hidden="true" />
       </div>
-      <h1 className="text-4xl font-black text-[#1B2A4A] tracking-tight">404 — Page Not Found</h1>
-      <p className="text-sm text-slate-500 max-w-md mt-2 mb-8">
-        The page you are looking for does not exist or may have been moved. Return to the homepage
-        or explore our workshop services.
+      <p className="text-xs font-semibold uppercase tracking-widest text-[#EA580C] mb-1">404</p>
+      <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tracking-tight">
+        Page not found
+      </h1>
+      <p className="text-sm text-[#64748B] max-w-md mt-2 mb-6">
+        The requested page is unavailable or has been moved. Return to the Shree Ram Motors
+        homepage or track an active vehicle service.
       </p>
-      <div className="flex gap-4">
+      <div className="flex flex-wrap justify-center gap-3">
         <Button href="/" variant="accent">
-          <ArrowLeft className="w-4 h-4 mr-2" />
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Back to Home
         </Button>
-        <Button href="/services" variant="outline">
-          Browse Services
+        <Button href="/track" variant="outline">
+          Track Your Service
         </Button>
       </div>
-    </div>
+    </main>
   );
 }

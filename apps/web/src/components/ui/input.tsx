@@ -7,19 +7,26 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type = 'text', error, ...props }, ref) => {
+    const errorId = props.id ? `${props.id}-error` : undefined;
     return (
       <div className="w-full">
         <input
           type={type}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && errorId ? errorId : props['aria-describedby']}
           className={cn(
-            'flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B2A4A] focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
-            error && 'border-red-500 focus:ring-red-500',
+            'flex min-h-[42px] w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-base sm:text-sm text-[#111827] placeholder:text-[#94A3B8] focus:outline-none focus-visible:border-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#0F172A]/15 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-60 transition-colors duration-150',
+            error && 'border-red-600 focus-visible:border-red-600 focus-visible:ring-red-500/15',
             className,
           )}
           ref={ref}
           {...props}
         />
-        {error && <p className="mt-1 text-xs text-red-500 font-medium">{error}</p>}
+        {error && (
+          <p id={errorId} className="mt-1.5 text-xs text-red-700 font-medium" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
   },
@@ -32,18 +39,25 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, error, ...props }, ref) => {
+    const errorId = props.id ? `${props.id}-error` : undefined;
     return (
       <div className="w-full">
         <textarea
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && errorId ? errorId : props['aria-describedby']}
           className={cn(
-            'flex min-h-[90px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B2A4A] focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
-            error && 'border-red-500 focus:ring-red-500',
+            'flex min-h-[96px] w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-base sm:text-sm text-[#111827] placeholder:text-[#94A3B8] focus:outline-none focus-visible:border-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#0F172A]/15 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-60 transition-colors duration-150',
+            error && 'border-red-600 focus-visible:border-red-600 focus-visible:ring-red-500/15',
             className,
           )}
           ref={ref}
           {...props}
         />
-        {error && <p className="mt-1 text-xs text-red-500 font-medium">{error}</p>}
+        {error && (
+          <p id={errorId} className="mt-1.5 text-xs text-red-700 font-medium" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
   },
@@ -56,12 +70,15 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, error, children, ...props }, ref) => {
+    const errorId = props.id ? `${props.id}-error` : undefined;
     return (
       <div className="w-full">
         <select
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && errorId ? errorId : props['aria-describedby']}
           className={cn(
-            'flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1B2A4A] focus:border-transparent disabled:cursor-not-allowed disabled:opacity-50 transition-colors',
-            error && 'border-red-500 focus:ring-red-500',
+            'flex min-h-[42px] w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-base sm:text-sm text-[#111827] focus:outline-none focus-visible:border-[#0F172A] focus-visible:ring-2 focus-visible:ring-[#0F172A]/15 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-60 transition-colors duration-150',
+            error && 'border-red-600 focus-visible:border-red-600 focus-visible:ring-red-500/15',
             className,
           )}
           ref={ref}
@@ -69,7 +86,11 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         >
           {children}
         </select>
-        {error && <p className="mt-1 text-xs text-red-500 font-medium">{error}</p>}
+        {error && (
+          <p id={errorId} className="mt-1.5 text-xs text-red-700 font-medium" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     );
   },
@@ -84,7 +105,7 @@ export function Label({
   return (
     <label
       className={cn(
-        'block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5',
+        'block text-xs font-semibold text-[#1E293B] mb-1.5 tracking-tight',
         className,
       )}
       {...props}

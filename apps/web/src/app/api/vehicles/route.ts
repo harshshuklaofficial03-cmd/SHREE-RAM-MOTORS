@@ -1,8 +1,12 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
-import { VehicleModel } from '@/lib/db/models/vehicle.model';
+import { VehicleModel, FuelType } from '@/lib/db/models/vehicle.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { requireAuth } from '@/lib/auth/session';
+import { escapeRegex } from '@/lib/utils';
+
+const ALLOWED_FUEL_TYPES = new Set<FuelType>(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID']);
 
 export async function GET(request: NextRequest) {
   // Protect vehicle list — requires OWNER or SUPERVISOR role
@@ -27,7 +31,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
     const url = new URL(request.url);
-    const limit = Math.min(Number(url.searchParams.get('limit')) || 20, 100);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
     const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
     const skip = (page - 1) * limit;
     const query = url.searchParams.get('q')?.trim();
@@ -35,13 +39,24 @@ export async function GET(request: NextRequest) {
 
     const filter: Record<string, unknown> = {};
     if (customerId) {
+      if (!mongoose.Types.ObjectId.isValid(customerId)) {
+        return NextResponse.json(
+          {
+            success: false,
+            data: null,
+            error: { code: 'INVALID_ID', message: 'Invalid customerId format' },
+          },
+          { status: 400 },
+        );
+      }
       filter.customerId = customerId;
     }
     if (query) {
+      const safeQuery = escapeRegex(query);
       filter.$or = [
-        { registrationNumber: { $regex: query, $options: 'i' } },
-        { model: { $regex: query, $options: 'i' } },
-        { make: { $regex: query, $options: 'i' } },
+        { registrationNumber: { $regex: safeQuery, $options: 'i' } },
+        { model: { $regex: safeQuery, $options: 'i' } },
+        { make: { $regex: safeQuery, $options: 'i' } },
       ];
     }
 
@@ -99,7 +114,7 @@ export async function POST(request: NextRequest) {
       odometerKm,
     } = body;
 
-    if (!registrationNumber || !registrationNumber.trim()) {
+    if (typeof registrationNumber !== 'string' || !registrationNumber.trim()) {
       return NextResponse.json(
         {
           success: false,
@@ -110,7 +125,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!make || !model) {
+    if (typeof make !== 'string' || !make.trim() || typeof model !== 'string' || !model.trim()) {
       return NextResponse.json(
         {
           success: false,
@@ -121,7 +136,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cleanReg = String(registrationNumber).trim().toUpperCase();
+    const normalizedFuelRaw =
+      typeof fuelType === 'string' && fuelType.trim() ? fuelType.trim().toUpperCase() : 'PETROL';
+    if (!ALLOWED_FUEL_TYPES.has(normalizedFuelRaw as FuelType)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'Invalid fuelType. Allowed: PETROL, DIESEL, CNG, ELECTRIC, HYBRID',
+          },
+        },
+        { status: 400 },
+      );
+    }
+    const normalizedFuel = normalizedFuelRaw as FuelType;
+
+    const cleanReg = registrationNumber.trim().toUpperCase();
 
     if (!isMongoConfigured()) {
       return NextResponse.json({
@@ -129,15 +161,26 @@ export async function POST(request: NextRequest) {
         data: {
           id: `veh-demo-${Date.now()}`,
           registrationNumber: cleanReg,
-          make,
-          model,
-          year: year || new Date().getFullYear(),
-          fuelType: fuelType || 'PETROL',
+          make: make.trim(),
+          model: model.trim(),
+          year: Number(year) || new Date().getFullYear(),
+          fuelType: normalizedFuel,
           isPersisted: false,
           note: 'MongoDB is pending configuration. Vehicle registered in demo mode.',
         },
         error: null,
       });
+    }
+
+    if (!customerId || typeof customerId !== 'string' || !mongoose.Types.ObjectId.isValid(customerId)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: { code: 'VALIDATION_FAILED', message: 'Valid customerId is required' },
+        },
+        { status: 400 },
+      );
     }
 
     await connectToDatabase();
@@ -158,19 +201,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verify customer exists if customerId provided
-    if (customerId) {
-      const customerExists = await CustomerModel.findById(customerId);
-      if (!customerExists) {
-        return NextResponse.json(
-          {
-            success: false,
-            data: null,
-            error: { code: 'CUSTOMER_NOT_FOUND', message: 'Referenced customer does not exist' },
-          },
-          { status: 404 },
-        );
-      }
+    // Verify customer exists
+    const customerExists = await CustomerModel.findById(customerId);
+    if (!customerExists) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: { code: 'CUSTOMER_NOT_FOUND', message: 'Referenced customer does not exist' },
+        },
+        { status: 404 },
+      );
     }
 
     const vehicle = await VehicleModel.create({
@@ -179,7 +220,7 @@ export async function POST(request: NextRequest) {
       make: make.trim(),
       model: model.trim(),
       year: Number(year) || new Date().getFullYear(),
-      fuelType: fuelType || 'PETROL',
+      fuelType: normalizedFuel,
       color: color ? String(color).trim() : undefined,
       odometerKm: Number(odometerKm) > 0 ? Number(odometerKm) : undefined,
     });

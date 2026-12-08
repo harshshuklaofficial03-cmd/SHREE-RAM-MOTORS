@@ -18,12 +18,12 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center p-8 text-center rounded-xl border border-dashed border-slate-300 bg-white/60 my-4">
-      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
-        <Icon className="w-6 h-6" />
+    <div className="flex flex-col items-center justify-center p-10 text-center rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] my-2">
+      <div className="w-10 h-10 rounded-md bg-white border border-[#E2E8F0] flex items-center justify-center text-[#64748B] mb-3">
+        <Icon className="w-5 h-5" aria-hidden="true" />
       </div>
-      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-      <p className="text-xs text-slate-500 max-w-sm mt-1 mb-4">{description}</p>
+      <h3 className="text-sm font-semibold text-[#0F172A]">{title}</h3>
+      <p className="text-xs text-[#64748B] max-w-sm mt-1 mb-4">{description}</p>
       {actionLabel && onAction && (
         <Button size="sm" variant="outline" onClick={onAction}>
           {actionLabel}

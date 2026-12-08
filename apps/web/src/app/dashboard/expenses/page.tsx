@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { INITIAL_EXPENSES, MockExpense } from '@/lib/mock-data';
 import { formatPaise } from '@/lib/utils';
-import { Search, Plus } from 'lucide-react';
+import { Search, Plus, TrendingDown, Building2, Wrench } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Label } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar, KpiCard } from '@/components/dashboard/dashboard-ui';
 
 export default function ExpensesPage() {
   const [expenses, setExpenses] = React.useState<MockExpense[]>(INITIAL_EXPENSES);
@@ -34,7 +35,6 @@ export default function ExpensesPage() {
       e.invoiceOrReceiptRef.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesCategory = categoryFilter === 'ALL' || e.category === categoryFilter;
-
     return matchesSearch && matchesCategory;
   });
 
@@ -54,11 +54,11 @@ export default function ExpensesPage() {
       title: newExpense.title,
       category: newExpense.category,
       amountPaise: Number(newExpense.amount) * 100,
-      date: newExpense.date || '2026-10-19',
+      date: newExpense.date || '2026-12-08',
       vendorOrRecipient: newExpense.vendor || 'Local Vendor',
       invoiceOrReceiptRef:
         newExpense.receiptRef || `EXP-RCPT-${Math.floor(1000 + Math.random() * 9000)}`,
-      recordedBy: 'Manager / Supervisor',
+      recordedBy: 'Supervisor',
     };
     setExpenses([created, ...expenses]);
     setIsAddModalOpen(false);
@@ -73,101 +73,86 @@ export default function ExpensesPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">Workshop Expenses</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Track operational overheads, premises lease, utility bills, and consumable supplies.
-          </p>
-        </div>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Workshop Expenses"
+        description="Track facility overheads, utilities, equipment servicing, and consumable vouchers."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Record Expense
+          </Button>
+        }
+      />
 
-        <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Record Workshop Expense
-        </Button>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <KpiCard
+          label="Total Outflow"
+          value={formatPaise(totalExpensePaise)}
+          hint="Recorded vouchers"
+          icon={TrendingDown}
+          tone="danger"
+        />
+        <KpiCard
+          label="Rent & Utilities"
+          value={formatPaise(
+            expenses
+              .filter(
+                (e) => e.category === 'Workshop Rent' || e.category === 'Electricity & Utilities',
+              )
+              .reduce((acc, curr) => acc + curr.amountPaise, 0),
+          )}
+          hint="Fixed overheads"
+          icon={Building2}
+        />
+        <KpiCard
+          label="Tools & Consumables"
+          value={formatPaise(
+            expenses
+              .filter(
+                (e) =>
+                  e.category === 'Consumables & Shop Supplies' ||
+                  e.category === 'Equipment Maintenance',
+              )
+              .reduce((acc, curr) => acc + curr.amountPaise, 0),
+          )}
+          hint="Shop supplies & maintenance"
+          icon={Wrench}
+        />
       </div>
 
-      {/* ── SUMMARY BANNER ─────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            Total Operational Outflow
-          </span>
-          <h3 className="text-2xl font-black text-rose-600 mt-1">
-            {formatPaise(totalExpensePaise)}
-          </h3>
-          <span className="text-[11px] text-slate-400">Recorded this billing period</span>
-        </Card>
-
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            Premises & Utilities
-          </span>
-          <h3 className="text-xl font-bold text-[#1B2A4A] mt-1">
-            {formatPaise(
-              expenses
-                .filter(
-                  (e) => e.category === 'Workshop Rent' || e.category === 'Electricity & Utilities',
-                )
-                .reduce((acc, curr) => acc + curr.amountPaise, 0),
-            )}
-          </h3>
-          <span className="text-[11px] text-slate-400">Fixed facility costs</span>
-        </Card>
-
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            Tools & Consumables
-          </span>
-          <h3 className="text-xl font-bold text-[#1B2A4A] mt-1">
-            {formatPaise(
-              expenses
-                .filter(
-                  (e) =>
-                    e.category === 'Consumables & Shop Supplies' ||
-                    e.category === 'Equipment Maintenance',
-                )
-                .reduce((acc, curr) => acc + curr.amountPaise, 0),
-            )}
-          </h3>
-          <span className="text-[11px] text-slate-400">Shop maintenance & supplies</span>
-        </Card>
-      </div>
-
-      {/* ── FILTERS & SEARCH ───────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search expenses by title, vendor, or receipt reference..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Expense Categories</option>
-              <option value="Workshop Rent">Workshop Rent</option>
-              <option value="Electricity & Utilities">Electricity & Utilities</option>
-              <option value="Equipment Maintenance">Equipment Maintenance</option>
-              <option value="Consumables & Shop Supplies">Consumables & Supplies</option>
-              <option value="Vendor Invoices">Vendor Invoices</option>
-              <option value="Staff Welfare">Staff Welfare</option>
-            </Select>
-          </div>
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search expenses"
+            placeholder="Search by expense title, vendor, or voucher reference..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      </Card>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter by expense category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="ALL">All Categories</option>
+            <option value="Workshop Rent">Workshop Rent</option>
+            <option value="Electricity & Utilities">Electricity &amp; Utilities</option>
+            <option value="Equipment Maintenance">Equipment Maintenance</option>
+            <option value="Consumables & Shop Supplies">Consumables &amp; Supplies</option>
+            <option value="Vendor Invoices">Vendor Invoices</option>
+            <option value="Staff Welfare">Staff Welfare</option>
+          </Select>
+        </div>
+      </FilterBar>
 
-      {/* ── EXPENSES TABLE ────────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
@@ -183,31 +168,29 @@ export default function ExpensesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Expense Description</TableHead>
+                  <TableHead>Description</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead>Vendor / Payee</TableHead>
-                  <TableHead>Receipt / Voucher Ref</TableHead>
+                  <TableHead>Voucher Ref</TableHead>
                   <TableHead>Date</TableHead>
-                  <TableHead>Logged By</TableHead>
-                  <TableHead className="text-right">Amount Outflow</TableHead>
+                  <TableHead>Recorded By</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((e) => (
                   <TableRow key={e.id}>
-                    <TableCell className="font-bold text-xs text-slate-900">{e.title}</TableCell>
+                    <TableCell className="font-semibold text-[#111827]">{e.title}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs">
-                        {e.category}
-                      </Badge>
+                      <Badge variant="outline">{e.category}</Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-700">{e.vendorOrRecipient}</TableCell>
-                    <TableCell className="font-mono text-xs text-slate-500">
+                    <TableCell>{e.vendorOrRecipient}</TableCell>
+                    <TableCell className="font-mono text-[#64748B]">
                       {e.invoiceOrReceiptRef}
                     </TableCell>
-                    <TableCell className="text-xs text-slate-500">{e.date}</TableCell>
-                    <TableCell className="text-xs text-slate-400">{e.recordedBy}</TableCell>
-                    <TableCell className="text-right font-mono font-bold text-xs text-rose-600">
+                    <TableCell className="text-[#64748B] whitespace-nowrap">{e.date}</TableCell>
+                    <TableCell className="text-[#64748B]">{e.recordedBy}</TableCell>
+                    <TableCell className="text-right font-mono font-bold text-red-700 tabular-nums whitespace-nowrap">
                       {formatPaise(e.amountPaise)}
                     </TableCell>
                   </TableRow>
@@ -218,17 +201,17 @@ export default function ExpensesPage() {
         </CardContent>
       </Card>
 
-      {/* ── RECORD EXPENSE MODAL ──────────────────────────── */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         title="Record Workshop Expense"
-        description="Log an operational expenditure or supplier disbursement"
+        description="Log an operational expenditure or vendor voucher"
       >
         <form onSubmit={handleRecordExpense} className="space-y-4">
           <div>
-            <Label>Expense Title / Purpose *</Label>
+            <Label htmlFor="exp-title">Expense Title *</Label>
             <Input
+              id="exp-title"
               required
               placeholder="e.g. Compressor oil & air filter maintenance"
               value={newExpense.title}
@@ -236,10 +219,11 @@ export default function ExpensesPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Category</Label>
+              <Label htmlFor="exp-cat">Category</Label>
               <Select
+                id="exp-cat"
                 value={newExpense.category}
                 onChange={(e) =>
                   setNewExpense({
@@ -249,16 +233,17 @@ export default function ExpensesPage() {
                 }
               >
                 <option value="Workshop Rent">Workshop Rent</option>
-                <option value="Electricity & Utilities">Electricity & Utilities</option>
+                <option value="Electricity & Utilities">Electricity &amp; Utilities</option>
                 <option value="Equipment Maintenance">Equipment Maintenance</option>
-                <option value="Consumables & Shop Supplies">Consumables & Shop Supplies</option>
+                <option value="Consumables & Shop Supplies">Consumables &amp; Shop Supplies</option>
                 <option value="Vendor Invoices">Vendor Invoices</option>
                 <option value="Staff Welfare">Staff Welfare</option>
               </Select>
             </div>
             <div>
-              <Label>Amount (₹) *</Label>
+              <Label htmlFor="exp-amt">Amount (₹) *</Label>
               <Input
+                id="exp-amt"
                 type="number"
                 required
                 value={newExpense.amount}
@@ -267,19 +252,19 @@ export default function ExpensesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Vendor / Payee</Label>
+              <Label htmlFor="exp-vendor">Vendor / Payee</Label>
               <Input
-                placeholder="e.g. Apex Hardware Store"
+                id="exp-vendor"
                 value={newExpense.vendor}
                 onChange={(e) => setNewExpense({ ...newExpense, vendor: e.target.value })}
               />
             </div>
             <div>
-              <Label>Receipt / Voucher Ref</Label>
+              <Label htmlFor="exp-ref">Receipt Reference</Label>
               <Input
-                placeholder="e.g. RCPT-44012"
+                id="exp-ref"
                 value={newExpense.receiptRef}
                 onChange={(e) => setNewExpense({ ...newExpense, receiptRef: e.target.value })}
               />
@@ -291,7 +276,7 @@ export default function ExpensesPage() {
               Cancel
             </Button>
             <Button type="submit" variant="accent">
-              Save Expense Voucher
+              Save Voucher
             </Button>
           </div>
         </form>

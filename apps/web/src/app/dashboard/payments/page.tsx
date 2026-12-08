@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { INITIAL_PAYMENTS, MockPayment, INITIAL_INVOICES } from '@/lib/mock-data';
 import { formatPaise } from '@/lib/utils';
-import { Search, Plus, Info } from 'lucide-react';
+import { Search, Plus, IndianRupee, Smartphone, CreditCard } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Label } from '@/components/ui/input';
@@ -18,6 +18,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar, KpiCard } from '@/components/dashboard/dashboard-ui';
 
 export default function PaymentsPage() {
   const [payments, setPayments] = React.useState<MockPayment[]>(INITIAL_PAYMENTS);
@@ -37,7 +38,6 @@ export default function PaymentsPage() {
       p.transactionReference.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesMethod = methodFilter === 'ALL' || p.paymentMethod === methodFilter;
-
     return matchesSearch && matchesMethod;
   });
 
@@ -67,106 +67,76 @@ export default function PaymentsPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">
-            Payments & Settlement Ledger
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Reconcile payments collected via UPI, Cash, POS Cards, and Net Banking.
-          </p>
-        </div>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Payments & Settlements"
+        description="Reconcile workshop collections across UPI, cash counter, card terminals, and bank transfers."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsRecordModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Record Payment
+          </Button>
+        }
+      />
 
-        <Button variant="accent" size="sm" onClick={() => setIsRecordModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Record Workshop Payment
-        </Button>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <KpiCard
+          label="Total Collected"
+          value={formatPaise(totalCollectedPaise)}
+          hint="Settled transactions"
+          icon={IndianRupee}
+          tone="success"
+        />
+        <KpiCard
+          label="UPI Transfers"
+          value={`${payments.filter((p) => p.paymentMethod === 'UPI').length} Txns`}
+          hint="QR & UPI apps"
+          icon={Smartphone}
+        />
+        <KpiCard
+          label="Card Swipes"
+          value={`${payments.filter((p) => p.paymentMethod === 'CARD').length} Txns`}
+          hint="POS terminal"
+          icon={CreditCard}
+        />
       </div>
 
-      {/* ── GATEWAY NOTICE BANNER ─────────────────────────── */}
-      <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex items-start gap-3">
-        <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <span className="font-bold block">Payment Gateway Status: Manual & POS Recording</span>
-          <p className="text-[11px] text-blue-700 leading-relaxed">
-            Per roadmap, direct Razorpay SDK payment processing is scheduled for Phase 5. The
-            dashboard currently manages offline cash, customer UPI QR transfers, and workshop credit
-            card terminal payments.
-          </p>
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search payments"
+            placeholder="Search by Payment ID, Invoice, customer, or UTR reference..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      </div>
-
-      {/* ── TOTAL METRIC CARDS ────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            Total Collected Funds
-          </span>
-          <h3 className="text-2xl font-black text-emerald-700 mt-1">
-            {formatPaise(totalCollectedPaise)}
-          </h3>
-          <span className="text-[11px] text-slate-400">All successful settlements</span>
-        </Card>
-
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            UPI Settlements
-          </span>
-          <h3 className="text-xl font-bold text-[#1B2A4A] mt-1">
-            {payments.filter((p) => p.paymentMethod === 'UPI').length} Transactions
-          </h3>
-          <span className="text-[11px] text-slate-400">BHIM, PhonePe, Google Pay</span>
-        </Card>
-
-        <Card className="p-5 border-slate-200">
-          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-            Card & POS Swipes
-          </span>
-          <h3 className="text-xl font-bold text-[#1B2A4A] mt-1">
-            {payments.filter((p) => p.paymentMethod === 'CARD').length} Transactions
-          </h3>
-          <span className="text-[11px] text-slate-400">Chip & contactless payments</span>
-        </Card>
-      </div>
-
-      {/* ── FILTERS & SEARCH ───────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by Payment ID, Invoice reference, customer name, transaction code..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Payment Methods</option>
-              <option value="UPI">UPI (Google Pay / PhonePe)</option>
-              <option value="CARD">Credit / Debit Card</option>
-              <option value="CASH">Cash at Counter</option>
-              <option value="NET_BANKING">Net Banking (IMPS/NEFT)</option>
-            </Select>
-          </div>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter by payment method"
+            value={methodFilter}
+            onChange={(e) => setMethodFilter(e.target.value)}
+          >
+            <option value="ALL">All Methods</option>
+            <option value="UPI">UPI</option>
+            <option value="CARD">Card</option>
+            <option value="CASH">Cash</option>
+            <option value="NET_BANKING">Net Banking</option>
+          </Select>
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── PAYMENTS TABLE ────────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
               title="No payments found"
               description="No transaction records match your search."
-              actionLabel="Clear Search"
+              actionLabel="Clear Filters"
               onAction={() => {
                 setSearchQuery('');
                 setMethodFilter('ALL');
@@ -176,43 +146,39 @@ export default function PaymentsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Payment Ref</TableHead>
-                  <TableHead>Invoice No.</TableHead>
+                  <TableHead>Payment ID</TableHead>
+                  <TableHead>Invoice</TableHead>
                   <TableHead>Customer</TableHead>
                   <TableHead>Method</TableHead>
-                  <TableHead>Transaction / UTR Reference</TableHead>
-                  <TableHead className="text-right">Amount Settled</TableHead>
+                  <TableHead>UTR / Reference</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Timestamp</TableHead>
+                  <TableHead>Date</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-mono font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="font-mono font-bold text-[#0F172A] whitespace-nowrap">
                       {p.paymentId}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-700">
+                    <TableCell className="font-mono whitespace-nowrap">
                       {p.invoiceNumber}
                     </TableCell>
-                    <TableCell className="font-semibold text-xs text-slate-900">
-                      {p.customerName}
-                    </TableCell>
+                    <TableCell className="font-semibold text-[#111827]">{p.customerName}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs font-semibold">
-                        {p.paymentMethod}
-                      </Badge>
+                      <Badge variant="outline">{p.paymentMethod}</Badge>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-500">
+                    <TableCell className="font-mono text-[#64748B]">
                       {p.transactionReference}
                     </TableCell>
-                    <TableCell className="text-right font-mono font-bold text-xs text-emerald-700">
+                    <TableCell className="text-right font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
                       {formatPaise(p.amountPaise)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="success">Completed</Badge>
+                      <Badge variant="success">Settled</Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-400">
+                    <TableCell className="text-[#64748B] whitespace-nowrap">
                       {p.paidAt.split('T')[0]}
                     </TableCell>
                   </TableRow>
@@ -223,18 +189,18 @@ export default function PaymentsPage() {
         </CardContent>
       </Card>
 
-      {/* ── RECORD PAYMENT MODAL ──────────────────────────── */}
       <Modal
         isOpen={isRecordModalOpen}
         onClose={() => setIsRecordModalOpen(false)}
-        title="Record Customer Payment"
-        description="Log an offline cash, card swipe, or UPI payment against an invoice"
+        title="Record Payment"
+        description="Log a cash, UPI, or POS card settlement against an invoice"
       >
         <form onSubmit={handleRecordPayment} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Select Invoice *</Label>
+              <Label htmlFor="pmt-inv">Invoice *</Label>
               <Select
+                id="pmt-inv"
                 value={newPayment.invoiceNumber}
                 onChange={(e) => {
                   const inv = INITIAL_INVOICES.find((i) => i.invoiceNumber === e.target.value);
@@ -253,8 +219,9 @@ export default function PaymentsPage() {
               </Select>
             </div>
             <div>
-              <Label>Customer Name</Label>
+              <Label htmlFor="pmt-cust">Customer Name *</Label>
               <Input
+                id="pmt-cust"
                 required
                 value={newPayment.customerName}
                 onChange={(e) => setNewPayment({ ...newPayment, customerName: e.target.value })}
@@ -262,10 +229,11 @@ export default function PaymentsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Amount Settled (₹) *</Label>
+              <Label htmlFor="pmt-amt">Amount (₹) *</Label>
               <Input
+                id="pmt-amt"
                 type="number"
                 required
                 value={newPayment.amount}
@@ -273,8 +241,9 @@ export default function PaymentsPage() {
               />
             </div>
             <div>
-              <Label>Payment Mode *</Label>
+              <Label htmlFor="pmt-mode">Payment Mode *</Label>
               <Select
+                id="pmt-mode"
                 value={newPayment.method}
                 onChange={(e) =>
                   setNewPayment({
@@ -283,19 +252,19 @@ export default function PaymentsPage() {
                   })
                 }
               >
-                <option value="UPI">UPI (Google Pay / PhonePe / Paytm)</option>
-                <option value="CASH">Cash at Reception</option>
-                <option value="CARD">Debit / Credit Card Terminal</option>
-                <option value="NET_BANKING">Net Banking / NEFT</option>
+                <option value="UPI">UPI</option>
+                <option value="CASH">Cash</option>
+                <option value="CARD">Card Terminal</option>
+                <option value="NET_BANKING">Net Banking</option>
               </Select>
             </div>
           </div>
 
           <div>
-            <Label>Transaction UTR / Receipt Ref *</Label>
+            <Label htmlFor="pmt-ref">Transaction / Receipt Reference *</Label>
             <Input
+              id="pmt-ref"
               required
-              placeholder="e.g. UPI/2610190001/HDFC or Cash Receipt #"
               value={newPayment.reference}
               onChange={(e) => setNewPayment({ ...newPayment, reference: e.target.value })}
             />
@@ -306,7 +275,7 @@ export default function PaymentsPage() {
               Cancel
             </Button>
             <Button type="submit" variant="accent">
-              Save Payment Record
+              Save Payment
             </Button>
           </div>
         </form>

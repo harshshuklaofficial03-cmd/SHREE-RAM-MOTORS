@@ -6,11 +6,29 @@ import { signSessionToken } from '@/lib/auth/token';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session';
 
 export async function POST(request: NextRequest) {
+  let body: Record<string, unknown>;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      {
+        success: false,
+        data: null,
+        error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON' },
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
     const { email, password } = body;
 
-    if (!email || !password) {
+    if (
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !email.trim() ||
+      !password
+    ) {
       return NextResponse.json(
         {
           success: false,
@@ -22,15 +40,18 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isMongoConfigured()) {
-      return NextResponse.json({
-        success: false,
-        data: null,
-        error: {
-          code: 'DB_PENDING',
-          message:
-            'MongoDB backend is not yet configured (MONGODB_URI missing). Running in demo mode on client.',
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'DB_PENDING',
+            message:
+              'MongoDB backend is not yet configured (MONGODB_URI missing). Running in demo mode on client.',
+          },
         },
-      });
+        { status: 503 },
+      );
     }
 
     await connectToDatabase();

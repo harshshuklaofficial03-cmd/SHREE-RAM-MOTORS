@@ -1,13 +1,29 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
 import { BookingModel } from '@/lib/db/models/booking.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
-import { VehicleModel } from '@/lib/db/models/vehicle.model';
+import { VehicleModel, FuelType } from '@/lib/db/models/vehicle.model';
 import { requireAuth } from '@/lib/auth/session';
 
+const ALLOWED_FUEL_TYPES = new Set<FuelType>(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID']);
+
 export async function POST(request: NextRequest) {
+  let body: Record<string, unknown>;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      {
+        success: false,
+        data: null,
+        error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON' },
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
     const {
       customerName,
       customerPhone,
@@ -20,15 +36,19 @@ export async function POST(request: NextRequest) {
       notes,
     } = body;
 
+    const cleanName = typeof customerName === 'string' ? customerName.trim() : '';
+    const cleanReg = typeof registrationNumber === 'string' ? registrationNumber.trim().toUpperCase() : '';
+    const cleanCarModel = typeof carModel === 'string' ? carModel.trim() : '';
+    const cleanDate = typeof preferredDate === 'string' ? preferredDate.trim() : '';
+    const cleanSlot = typeof preferredTimeSlot === 'string' ? preferredTimeSlot.trim() : '';
+    const cleanService =
+      typeof serviceCategory === 'string' && serviceCategory.trim()
+        ? serviceCategory.trim()
+        : 'General Service';
+    const cleanNotes = typeof notes === 'string' && notes.trim() ? notes.trim() : undefined;
+
     // Required fields validation
-    if (
-      !customerName ||
-      !customerPhone ||
-      !registrationNumber ||
-      !carModel ||
-      !preferredDate ||
-      !preferredTimeSlot
-    ) {
+    if (!cleanName || !customerPhone || !cleanReg || !cleanCarModel || !cleanDate || !cleanSlot) {
       return NextResponse.json(
         {
           success: false,
@@ -42,9 +62,40 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cleanPhone = String(customerPhone).replace(/\D/g, '');
-    const cleanReg = String(registrationNumber).trim().toUpperCase();
-    const bookingCode = `SRM-BK-${Math.floor(1000 + Math.random() * 9000)}`;
+    const digits = String(customerPhone).replace(/\D/g, '');
+    const cleanPhone = digits.length >= 10 ? digits.slice(-10) : digits;
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'A valid 10-digit Indian mobile number is required',
+          },
+        },
+        { status: 400 },
+      );
+    }
+
+    const normalizedFuelRaw =
+      typeof fuelType === 'string' && fuelType.trim() ? fuelType.trim().toUpperCase() : 'PETROL';
+    if (!ALLOWED_FUEL_TYPES.has(normalizedFuelRaw as FuelType)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'Invalid fuelType. Allowed: PETROL, DIESEL, CNG, ELECTRIC, HYBRID',
+          },
+        },
+        { status: 400 },
+      );
+    }
+    const normalizedFuel = normalizedFuelRaw as FuelType;
+
+    let bookingCode = `SRM-BK-${crypto.randomInt(100000, 999999)}`;
 
     if (!isMongoConfigured()) {
       // Graceful response when MongoDB URI is not yet set
@@ -52,10 +103,10 @@ export async function POST(request: NextRequest) {
         success: true,
         data: {
           bookingCode,
-          customerName,
+          customerName: cleanName,
           registrationNumber: cleanReg,
-          preferredDate,
-          preferredTimeSlot,
+          preferredDate: cleanDate,
+          preferredTimeSlot: cleanSlot,
           status: 'pending',
           isPersisted: false,
           note: 'MongoDB connection pending configuration; booking simulated in demo mode.',
@@ -66,11 +117,18 @@ export async function POST(request: NextRequest) {
 
     await connectToDatabase();
 
-    // 1. Find or create Customer
+    // Ensure unique booking code
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const exists = await BookingModel.exists({ bookingCode });
+      if (!exists) break;
+      bookingCode = `SRM-BK-${crypto.randomInt(100000, 999999)}`;
+    }
+
+    // 1. Find or create Customer (normalized 10-digit phone)
     let customer = await CustomerModel.findOne({ phone: cleanPhone });
     if (!customer) {
       customer = await CustomerModel.create({
-        fullName: customerName.trim(),
+        fullName: cleanName,
         phone: cleanPhone,
       });
     }
@@ -81,10 +139,10 @@ export async function POST(request: NextRequest) {
       vehicle = await VehicleModel.create({
         customerId: customer._id,
         registrationNumber: cleanReg,
-        make: carModel.split(' ')[0] || 'Unknown',
-        model: carModel,
+        make: cleanCarModel.split(/\s+/)[0] || 'Unknown',
+        model: cleanCarModel,
         year: new Date().getFullYear(),
-        fuelType: fuelType || 'PETROL',
+        fuelType: normalizedFuel,
       });
     }
 
@@ -93,15 +151,15 @@ export async function POST(request: NextRequest) {
       bookingCode,
       customerId: customer._id,
       vehicleId: vehicle._id,
-      customerName: customerName.trim(),
+      customerName: cleanName,
       customerPhone: cleanPhone,
       registrationNumber: cleanReg,
-      carModel,
-      fuelType: fuelType || 'PETROL',
-      serviceCategory: serviceCategory || 'General Service',
-      preferredDate,
-      preferredTimeSlot,
-      notes: notes || null,
+      carModel: cleanCarModel,
+      fuelType: normalizedFuel,
+      serviceCategory: cleanService,
+      preferredDate: cleanDate,
+      preferredTimeSlot: cleanSlot,
+      notes: cleanNotes,
       status: 'pending',
     });
 
@@ -158,7 +216,7 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
     const url = new URL(request.url);
-    const limit = Math.min(Number(url.searchParams.get('limit')) || 20, 100);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
     const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
     const skip = (page - 1) * limit;
 

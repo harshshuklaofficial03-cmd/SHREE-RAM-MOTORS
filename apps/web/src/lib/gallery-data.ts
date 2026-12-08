@@ -1,8 +1,5 @@
 // ──────────────────────────────────────────────
 // Gallery Visual Data & Service Imagery Reference
-// Respects copyright compliance: Uses licensed automotive benchmark imagery
-// with clear transparency labeling. Real owner photos can be dropped into
-// /apps/web/public/images/gallery/ without changing UI structure.
 // ──────────────────────────────────────────────
 
 export interface GalleryItem {
@@ -34,10 +31,10 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     category: 'bays',
     categoryLabel: 'Workshop Bays',
     imageUrl:
-      'https://images.unsplash.com/photo-1613214149922-f1809c99b414?auto=format&fit=crop&w=800&q=80',
-    alt: 'Hydraulic vehicle lift in an automotive workshop lifting a car for underbody chassis inspection',
+      'https://images.unsplash.com/photo-1613214149922-f1809c99b414?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Hydraulic vehicle lift raising a car for underbody chassis inspection',
     caption:
-      'Heavy-duty hydraulic lifting bay allowing unobstructed access for underbody inspection, exhaust checks, and suspension servicing.',
+      'Hydraulic lifting bay providing full underbody access for exhaust, brake line, and suspension inspections.',
     isOwnerSupplied: false,
     serviceId: 'srv-gen-01',
   },
@@ -48,22 +45,22 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categoryLabel: 'ECU Diagnostics',
     imageUrl:
       'https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=800&q=80',
-    alt: 'Automotive computerized diagnostic scanner interfacing with engine control unit OBD-II port',
+    alt: 'Computerized diagnostic scanner connected to vehicle OBD-II port',
     caption:
-      'Diagnostic scanning tool interrogating vehicle control units for active fault codes, sensor live data, and fuel trim analysis.',
+      'Diagnostic scanning tool reading ECU fault codes, sensor telemetry, and fuel trim behavior.',
     isOwnerSupplied: false,
     serviceId: 'srv-diag-02',
   },
   {
     id: 'gal-per-03',
-    title: 'Precision Synthetic Oil & Filter Service',
+    title: 'Synthetic Engine Oil & Filter Service',
     category: 'periodic',
     categoryLabel: 'Periodic Service',
     imageUrl:
       'https://images.unsplash.com/photo-1625047509168-a7026f36de04?auto=format&fit=crop&w=800&q=80',
-    alt: 'Automotive technician performing engine oil change with genuine OEM grade oil filter',
+    alt: 'Technician performing engine oil change with OEM grade filter',
     caption:
-      'Scheduled maintenance with high-grade synthetic engine oil, genuine oil filter renewal, and fluid top-up.',
+      'Scheduled maintenance using synthetic engine oil, genuine filter replacement, and fluid top-up.',
     isOwnerSupplied: false,
     serviceId: 'srv-gen-01',
   },
@@ -76,7 +73,7 @@ export const GALLERY_ITEMS: GalleryItem[] = [
       'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80',
     alt: 'Disc brake rotor and caliper assembly inspection on a vehicle wheel hub',
     caption:
-      'Brake safety maintenance including disc rotor runout measurement, caliper pin greasing, and ceramic pad installation.',
+      'Brake maintenance covering rotor runout measurement, caliper pin lubrication, and pad replacement.',
     isOwnerSupplied: false,
     serviceId: 'srv-brk-03',
   },
@@ -87,9 +84,9 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categoryLabel: 'Battery & Electrical',
     imageUrl:
       'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=800&q=80',
-    alt: 'Car 12V battery and terminal connection testing with digital multimeter diagnostic tool',
+    alt: '12V battery and terminal connection load testing',
     caption:
-      'Digital battery load test measuring cold cranking amperes (CCA), alternator output voltage, and terminal corrosion treatment.',
+      'Digital battery load testing for cold cranking amperes, alternator output, and terminal integrity.',
     isOwnerSupplied: false,
     serviceId: 'srv-bat-04',
   },
@@ -100,9 +97,9 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categoryLabel: 'Tyre & Alignment',
     imageUrl:
       'https://images.unsplash.com/photo-1578844251758-2f71da64c96f?auto=format&fit=crop&w=800&q=80',
-    alt: 'Car alloy wheel undergoing digital wheel balancing and tyre rotation',
+    alt: 'Alloy wheel undergoing computerized wheel balancing',
     caption:
-      'Dynamic computerized wheel balancing and alignment check to eliminate high-speed steering vibration and prevent uneven tyre wear.',
+      'Dynamic wheel balancing and tyre rotation to prevent steering vibration and uneven tread wear.',
     isOwnerSupplied: false,
     serviceId: 'srv-rep-05',
   },
@@ -113,9 +110,9 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categoryLabel: 'Brakes & Suspension',
     imageUrl:
       'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=800&q=80',
-    alt: 'Automotive technician checking front suspension struts, bushes, and steering tie rods',
+    alt: 'Front suspension struts and steering assembly check',
     caption:
-      'Inspection and replacement of McPherson struts, lower control arm bushings, tie rod ends, and stabilizer links.',
+      'Inspection and replacement of struts, lower control arm bushings, tie rod ends, and stabilizer links.',
     isOwnerSupplied: false,
     serviceId: 'srv-rep-05',
   },
@@ -126,9 +123,9 @@ export const GALLERY_ITEMS: GalleryItem[] = [
     categoryLabel: 'Periodic Service',
     imageUrl:
       'https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=800&q=80',
-    alt: 'Car front radiator and air conditioning condenser fins undergoing thorough cleaning',
+    alt: 'Automotive radiator and air conditioning condenser inspection',
     caption:
-      'Air conditioning condenser fin cleaning, refrigerant pressure test, and antibacterial evaporator sanitization.',
+      'AC condenser fin cleaning, refrigerant pressure verification, and evaporator sanitization.',
     isOwnerSupplied: false,
     serviceId: 'srv-ac-06',
   },

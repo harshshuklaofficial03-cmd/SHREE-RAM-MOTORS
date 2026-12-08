@@ -28,31 +28,26 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     const baseStyles =
-      'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none select-none cursor-pointer active:scale-[0.98]';
+      'inline-flex items-center justify-center font-medium rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#EA580C] disabled:opacity-50 disabled:pointer-events-none select-none cursor-pointer whitespace-nowrap';
 
     const variants = {
-      primary:
-        'bg-[#1B2A4A] text-white hover:bg-[#162240] active:bg-[#0C122A] focus:ring-[#1B2A4A] btn-glow-navy shadow-sm',
-      secondary:
-        'bg-slate-100 text-slate-800 hover:bg-slate-200 active:bg-slate-300 focus:ring-slate-400',
-      accent:
-        'bg-[#E8701A] text-white hover:bg-[#C45E15] active:bg-[#A04C10] focus:ring-[#E8701A] btn-glow-orange shadow-sm font-semibold',
+      primary: 'bg-[#0F172A] text-white hover:bg-[#1E293B] active:bg-[#0B1120] shadow-sm',
+      secondary: 'bg-[#F1F5F9] text-[#111827] hover:bg-[#E2E8F0] active:bg-[#CBD5E1]',
+      accent: 'bg-[#EA580C] text-white hover:bg-[#C2410C] active:bg-[#9A3412] shadow-sm font-semibold',
       outline:
-        'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-400 focus:ring-[#1B2A4A] shadow-sm',
-      ghost: 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-300',
-      danger:
-        'bg-red-600 text-white hover:bg-red-700 active:bg-red-800 focus:ring-red-500 shadow-sm',
+        'border border-[#E2E8F0] bg-white text-[#111827] hover:bg-[#F8FAFC] hover:border-[#CBD5E1]',
+      ghost: 'text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#111827]',
+      danger: 'bg-[#B91C1C] text-white hover:bg-[#991B1B] shadow-sm',
     };
 
     const sizes = {
-      sm: 'text-xs px-3 py-1.5 gap-1.5',
-      md: 'text-sm px-4 py-2.5 gap-2',
-      lg: 'text-base px-6 py-3.5 gap-2.5',
+      sm: 'text-xs px-3 min-h-[36px] gap-1.5',
+      md: 'text-sm px-4 min-h-[42px] gap-2',
+      lg: 'text-sm px-5 min-h-[46px] gap-2',
     };
 
     const combinedClassName = cn(baseStyles, variants[variant], sizes[size], className);
 
-    // If an href is supplied, render as Link / anchor directly so no invalid nested button in a tag
     if (href) {
       if (external) {
         return (
@@ -61,16 +56,21 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             target="_blank"
             rel="noopener noreferrer"
             className={combinedClassName}
-            {...(props as any)}
+            {...(props as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
           >
-            {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+            {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />}
             {children}
           </a>
         );
       }
       return (
-        <Link href={href} prefetch={true} className={combinedClassName} {...(props as any)}>
-          {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+        <Link
+          href={href}
+          prefetch={true}
+          className={combinedClassName}
+          {...(props as Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>)}
+        >
+          {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />}
           {children}
         </Link>
       );
@@ -84,7 +84,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={combinedClassName}
         {...props}
       >
-        {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+        {isLoading && <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />}
         {children}
       </button>
     );

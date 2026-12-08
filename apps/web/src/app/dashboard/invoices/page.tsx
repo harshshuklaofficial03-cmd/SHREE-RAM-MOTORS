@@ -19,6 +19,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function InvoicesPage() {
   const [invoices, setInvoices] = React.useState<MockInvoice[]>(INITIAL_INVOICES);
@@ -34,7 +35,6 @@ export default function InvoicesPage() {
       i.jobCardNumber.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesStatus = statusFilter === 'ALL' || i.status === statusFilter;
-
     return matchesSearch && matchesStatus;
   });
 
@@ -49,56 +49,43 @@ export default function InvoicesPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">
-            Estimates & Tax Invoices
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Generate GST compliant billing, monitor customer payments, and track account
-            receivables.
-          </p>
-        </div>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Estimates & Tax Invoices"
+        description="GST-compliant billing summaries linked to completed workshop job cards."
+        badge={<Badge variant="orange">GST 18% (CGST 9% + SGST 9%)</Badge>}
+      />
 
-        <div className="flex items-center gap-2">
-          <Badge variant="orange" className="text-xs font-mono">
-            Standard GST 18% Applied
-          </Badge>
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search invoices"
+            placeholder="Search by invoice number, customer, registration, or job card..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      </div>
-
-      {/* ── SEARCH & FILTER ───────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by invoice number, customer name, car registration plate..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Invoices ({invoices.length})</option>
-              <option value="PAID">Paid</option>
-              <option value="SENT">Sent / Unpaid</option>
-              <option value="DRAFT">Draft Estimate</option>
-              <option value="OVERDUE">Overdue</option>
-            </Select>
-          </div>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter invoices by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">All Invoices ({invoices.length})</option>
+            <option value="PAID">Paid</option>
+            <option value="SENT">Sent / Unpaid</option>
+            <option value="DRAFT">Draft Estimate</option>
+            <option value="OVERDUE">Overdue</option>
+          </Select>
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── INVOICES TABLE ────────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
@@ -115,12 +102,12 @@ export default function InvoicesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Invoice No.</TableHead>
-                  <TableHead>Customer & Vehicle</TableHead>
-                  <TableHead>Linked Job Card</TableHead>
-                  <TableHead>Date / Due</TableHead>
-                  <TableHead>Taxable (Subtotal)</TableHead>
-                  <TableHead>GST (18%)</TableHead>
-                  <TableHead className="text-right">Grand Total</TableHead>
+                  <TableHead>Customer &amp; Vehicle</TableHead>
+                  <TableHead>Job Card</TableHead>
+                  <TableHead>Issue / Due</TableHead>
+                  <TableHead className="text-right">Taxable</TableHead>
+                  <TableHead className="text-right">GST (18%)</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -128,31 +115,31 @@ export default function InvoicesPage() {
               <TableBody>
                 {filtered.map((inv) => (
                   <TableRow key={inv.id}>
-                    <TableCell className="font-mono font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="font-mono font-bold text-[#0F172A] whitespace-nowrap">
                       {inv.invoiceNumber}
                     </TableCell>
                     <TableCell>
-                      <span className="font-bold block text-xs text-slate-900">
+                      <span className="font-semibold block text-[#111827]">
                         {inv.customerName}
                       </span>
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[11px] text-[#64748B]">
                         {inv.registrationNumber} ({inv.carModel})
                       </span>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-600">
+                    <TableCell className="font-mono text-[#64748B] whitespace-nowrap">
                       {inv.jobCardNumber}
                     </TableCell>
-                    <TableCell>
-                      <span className="text-xs block text-slate-800">{inv.issueDate}</span>
-                      <span className="text-[10px] text-slate-400">Due: {inv.dueDate}</span>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="block text-[#111827]">{inv.issueDate}</span>
+                      <span className="text-[11px] text-[#64748B]">Due {inv.dueDate}</span>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-700">
+                    <TableCell className="text-right font-mono tabular-nums">
                       {formatPaise(inv.subtotalPaise)}
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-500">
+                    <TableCell className="text-right font-mono text-[#64748B] tabular-nums">
                       {formatPaise(inv.gstPaise)}
                     </TableCell>
-                    <TableCell className="text-right font-mono font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="text-right font-mono font-bold text-[#0F172A] tabular-nums">
                       {formatPaise(inv.totalAmountPaise)}
                     </TableCell>
                     <TableCell>
@@ -172,8 +159,8 @@ export default function InvoicesPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => setSelectedInvoice(inv)}>
-                        <Eye className="w-3.5 h-3.5 mr-1" />
-                        Invoice
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        View
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -184,117 +171,110 @@ export default function InvoicesPage() {
         </CardContent>
       </Card>
 
-      {/* ── PRINTABLE / VIEWABLE INVOICE MODAL ─────────────── */}
       {selectedInvoice && (
         <Modal
           isOpen={Boolean(selectedInvoice)}
           onClose={() => setSelectedInvoice(null)}
           title={`Tax Invoice: ${selectedInvoice.invoiceNumber}`}
-          description={`Customer: ${selectedInvoice.customerName} • ${selectedInvoice.registrationNumber}`}
+          description={`${selectedInvoice.customerName} · ${selectedInvoice.registrationNumber}`}
           maxWidth="2xl"
         >
-          <div className="space-y-6 text-xs border border-slate-200 rounded-xl p-6 bg-white shadow-sm">
-            {/* Header */}
-            <div className="flex justify-between items-start border-b border-slate-200 pb-4">
+          <div className="space-y-5 text-xs border border-[#E2E8F0] rounded-md p-5 bg-white">
+            <div className="flex flex-wrap justify-between items-start gap-4 border-b border-[#E2E8F0] pb-4">
               <div>
-                <h3 className="text-lg font-black text-[#1B2A4A] tracking-tight">
-                  SHREE RAM <span className="text-[#E8701A]">MOTORS</span>
+                <h3 className="font-heading text-base font-extrabold text-[#0F172A]">
+                  SHREE RAM MOTORS
                 </h3>
-                <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                <p className="text-[11px] text-[#64748B] mt-0.5 max-w-sm">
                   {WORKSHOP_CONFIG.address}
                 </p>
-                <p className="text-[11px] text-slate-500 font-mono">
-                  Phone: {WORKSHOP_CONFIG.phone}
-                </p>
-                <p className="text-[11px] text-slate-600 font-mono font-semibold mt-1">
-                  GSTIN: {WORKSHOP_CONFIG.gstin}
-                </p>
+                {WORKSHOP_CONFIG.hasVerifiedPhone && (
+                  <p className="text-[11px] text-[#64748B] font-mono">
+                    Phone: {WORKSHOP_CONFIG.phone}
+                  </p>
+                )}
+                {WORKSHOP_CONFIG.hasVerifiedGstin && (
+                  <p className="text-[11px] text-[#111827] font-mono font-semibold mt-0.5">
+                    GSTIN: {WORKSHOP_CONFIG.gstin}
+                  </p>
+                )}
               </div>
 
-              <div className="text-right space-y-1">
-                <Badge
-                  variant={selectedInvoice.status === 'PAID' ? 'success' : 'warning'}
-                  className="text-xs font-bold"
-                >
+              <div className="sm:text-right space-y-1">
+                <Badge variant={selectedInvoice.status === 'PAID' ? 'success' : 'warning'}>
                   {selectedInvoice.status}
                 </Badge>
-                <p className="font-mono font-bold text-sm text-[#1B2A4A] mt-1">
+                <p className="font-mono font-bold text-sm text-[#0F172A]">
                   {selectedInvoice.invoiceNumber}
                 </p>
-                <p className="text-[11px] text-slate-500">Date: {selectedInvoice.issueDate}</p>
-                <p className="text-[11px] text-slate-500">Due: {selectedInvoice.dueDate}</p>
+                <p className="text-[11px] text-[#64748B]">Issued: {selectedInvoice.issueDate}</p>
+                <p className="text-[11px] text-[#64748B]">Due: {selectedInvoice.dueDate}</p>
               </div>
             </div>
 
-            {/* Bill To */}
-            <div className="grid grid-cols-2 gap-4 p-3 bg-slate-50 rounded-lg">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Bill To
-                </span>
-                <span className="font-bold text-slate-900 text-sm block">
+                <dt className="text-[#64748B]">Bill To</dt>
+                <dd className="font-bold text-[#0F172A] text-sm mt-0.5">
                   {selectedInvoice.customerName}
-                </span>
-                <span className="text-slate-600 font-mono">{selectedInvoice.customerPhone}</span>
+                </dd>
+                <dd className="font-mono text-[#64748B]">{selectedInvoice.customerPhone}</dd>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Vehicle Serviced
-                </span>
-                <span className="font-bold text-slate-900 text-sm block">
+                <dt className="text-[#64748B]">Vehicle</dt>
+                <dd className="font-mono font-bold text-[#0F172A] text-sm mt-0.5">
                   {selectedInvoice.registrationNumber}
-                </span>
-                <span className="text-slate-600">{selectedInvoice.carModel}</span>
-                <span className="text-[10px] text-slate-400 block font-mono">
-                  Job Card Ref: {selectedInvoice.jobCardNumber}
-                </span>
+                </dd>
+                <dd className="text-[#64748B]">{selectedInvoice.carModel}</dd>
+                <dd className="text-[11px] text-[#64748B] font-mono">
+                  Ref: {selectedInvoice.jobCardNumber}
+                </dd>
               </div>
-            </div>
+            </dl>
 
-            {/* Calculations Table */}
-            <div className="space-y-2 border-t border-slate-200 pt-3">
-              <div className="flex justify-between text-slate-600">
-                <span>Taxable Value (Parts & Labor):</span>
-                <span className="font-mono font-bold text-slate-800">
+            <div className="space-y-2 border-t border-[#E2E8F0] pt-3">
+              <div className="flex justify-between text-[#64748B]">
+                <span>Taxable Value</span>
+                <span className="font-mono font-semibold text-[#111827] tabular-nums">
                   {formatPaise(selectedInvoice.subtotalPaise)}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Central GST (CGST @ 9%):</span>
-                <span className="font-mono text-slate-700">
+              <div className="flex justify-between text-[#64748B]">
+                <span>CGST (9%)</span>
+                <span className="font-mono tabular-nums">
                   {formatPaise(Math.round(selectedInvoice.gstPaise / 2))}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-600">
-                <span>State GST (SGST @ 9%):</span>
-                <span className="font-mono text-slate-700">
+              <div className="flex justify-between text-[#64748B]">
+                <span>SGST (9%)</span>
+                <span className="font-mono tabular-nums">
                   {formatPaise(Math.round(selectedInvoice.gstPaise / 2))}
                 </span>
               </div>
               {selectedInvoice.discountPaise > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Promotional Discount:</span>
-                  <span className="font-mono">-{formatPaise(selectedInvoice.discountPaise)}</span>
+                <div className="flex justify-between text-emerald-700">
+                  <span>Discount</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatPaise(selectedInvoice.discountPaise)}
+                  </span>
                 </div>
               )}
-              <div className="flex justify-between text-base font-black border-t border-slate-200 pt-3 text-[#1B2A4A]">
-                <span>Total Amount Due (INR):</span>
-                <span className="font-mono text-lg text-emerald-700">
+              <div className="flex justify-between text-sm font-bold border-t border-[#E2E8F0] pt-3 text-[#0F172A]">
+                <span>Total Amount (INR)</span>
+                <span className="font-mono text-base text-emerald-700 tabular-nums">
                   {formatPaise(selectedInvoice.totalAmountPaise)}
                 </span>
               </div>
             </div>
 
-            {/* Bottom Actions */}
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
               <Button variant="outline" size="sm" onClick={() => window.print()}>
-                <Printer className="w-3.5 h-3.5 mr-1.5" />
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                 Print / Save PDF
               </Button>
-
               {selectedInvoice.status !== 'PAID' && (
                 <Button variant="accent" size="sm" onClick={() => markAsPaid(selectedInvoice.id)}>
-                  <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   Mark as Paid
                 </Button>
               )}

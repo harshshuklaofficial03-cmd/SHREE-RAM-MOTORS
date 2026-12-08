@@ -4,231 +4,180 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { WORKSHOP_CONFIG } from '@/lib/config';
-import { Wrench, Phone, Menu, X, ArrowRight, LayoutDashboard } from 'lucide-react';
+import { Menu, X, MapPin, Clock, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+const NAV_LINKS = [
+  { href: '/services', label: 'Services' },
+  { href: '/track', label: 'Track Service' },
+  { href: '/gallery', label: 'Gallery' },
+  { href: '/about', label: 'About' },
+  { href: '/contact', label: 'Contact' },
+] as const;
 
 export function PublicHeader() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const [isNavigating, setIsNavigating] = React.useState(false);
 
-  // Close mobile drawer and clear navigation indicator whenever pathname changes
   React.useEffect(() => {
     setMobileMenuOpen(false);
-    setIsNavigating(false);
   }, [pathname]);
 
-  const navLinks = [
-    { href: '/', label: 'Home' },
-    { href: '/services', label: 'Services' },
-    { href: '/about', label: 'About Us' },
-    { href: '/gallery', label: 'Gallery' },
-    { href: '/contact', label: 'Contact' },
-  ];
-
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 relative">
-      {/* Navigation Progress Indicator on first click */}
-      {isNavigating && (
-        <div className="absolute top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#E8701A] via-amber-400 to-[#E8701A] animate-pulse z-50 pointer-events-none" />
-      )}
-
-      {/* Top micro bar for configurable workshop contact info */}
-      <div className="hidden md:block bg-[#0C122A] text-slate-300 text-xs py-1.5 px-6">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-6">
-            <span className="flex items-center gap-1.5 text-slate-300">
-              <Phone className="w-3.5 h-3.5 text-[#E8701A]" />
-              <span className="text-[11px] font-mono text-orange-300 bg-orange-950/60 px-1.5 py-0.5 rounded border border-orange-800/40">
-                {WORKSHOP_CONFIG.phone}
-              </span>
+    <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E2E8F0]">
+      {/* Slim Utility Bar (Desktop) */}
+      <div className="hidden lg:block bg-[#0F172A] text-[#CBD5E1] text-xs border-b border-[#1E293B]">
+        <div className="max-w-7xl mx-auto px-6 h-9 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-6 truncate">
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <MapPin className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <span className="truncate">{WORKSHOP_CONFIG.addressShort}</span>
             </span>
-            <span className="text-slate-400">
-              Hours:{' '}
-              <span className="text-slate-200 font-medium">
-                {WORKSHOP_CONFIG.operatingHours.weekdays}
-              </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <Clock className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <span>{WORKSHOP_CONFIG.operatingHours.weekdays}</span>
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <span className="text-[11px] text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700">
-              Multi-Brand Car Workshop
-            </span>
+          <div className="flex items-center gap-5 shrink-0">
+            {WORKSHOP_CONFIG.hasVerifiedPhone && (
+              <a
+                href={`tel:${WORKSHOP_CONFIG.phone.replace(/\s+/g, '')}`}
+                className="font-medium text-white hover:text-[#EA580C] transition-colors"
+              >
+                {WORKSHOP_CONFIG.phone}
+              </a>
+            )}
             <Link
-              href="/dashboard"
-              prefetch={true}
-              onClick={() => setIsNavigating(true)}
-              className="flex items-center gap-1 text-slate-300 hover:text-white transition-colors text-xs font-medium cursor-pointer"
+              href="/dashboard/login"
+              className="text-[#94A3B8] hover:text-white transition-colors font-medium"
             >
-              <LayoutDashboard className="w-3.5 h-3.5 text-[#E8701A]" />
-              Manager / Owner Dashboard
+              Staff Login
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Main navigation bar */}
+      {/* Main Navigation Row */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex h-20 items-center justify-between">
-          {/* Brand Logo */}
+        <div className="flex h-16 items-center justify-between gap-4">
+          {/* Brand Wordmark */}
           <Link
             href="/"
             prefetch={true}
-            onClick={(e) => {
-              if (pathname === '/') {
-                e.preventDefault();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              } else {
-                setIsNavigating(true);
-              }
-            }}
-            className="flex items-center gap-3 group cursor-pointer select-none active:scale-95 transition-transform"
+            className="flex items-center gap-3 group shrink-0"
           >
-            <div className="w-10 h-10 rounded-xl bg-[#1B2A4A] flex items-center justify-center text-white shadow-sm group-hover:bg-[#162240] transition-colors relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-2 h-2 bg-[#E8701A]" />
-              <Wrench className="w-5 h-5 text-white" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-lg font-black tracking-tight text-[#1B2A4A] group-hover:text-[#111A35] transition-colors leading-tight">
-                SHREE RAM <span className="text-[#E8701A]">MOTORS</span>
+            <span className="w-8 h-8 rounded bg-[#0F172A] text-white font-heading font-extrabold text-xs tracking-tight flex items-center justify-center border-b-2 border-[#EA580C]">
+              SRM
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="font-heading text-base font-extrabold tracking-tight text-[#0F172A]">
+                Shree Ram Motors
               </span>
-              <span className="text-[10px] tracking-widest uppercase font-semibold text-slate-400">
-                Automotive Care
+              <span className="text-[11px] font-medium text-[#64748B] mt-0.5">
+                Shantipuram · Prayagraj
               </span>
-            </div>
+            </span>
           </Link>
 
-          {/* Desktop Nav Items */}
-          <nav className="hidden md:flex items-center gap-2">
-            {navLinks.map((link) => {
+          {/* Desktop Links */}
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
+            {NAV_LINKS.map((link) => {
+              const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  prefetch={true}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors duration-150 ${
+                    isActive
+                      ? 'text-[#0F172A] bg-[#F1F5F9] font-semibold'
+                      : 'text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Desktop Primary CTA */}
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+            <Button href="/book" variant="accent" size="sm" className="min-h-[40px] px-4 text-xs">
+              Book a Service
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+
+          {/* Mobile Controls */}
+          <div className="flex md:hidden items-center gap-2">
+            <Button href="/book" variant="accent" size="sm" className="min-h-[40px] px-3 text-xs">
+              Book
+            </Button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+            >
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <Menu className="w-5 h-5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          id="mobile-nav-drawer"
+          className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-4 space-y-3 animate-fade-in"
+        >
+          <nav aria-label="Mobile" className="flex flex-col gap-1">
+            {NAV_LINKS.map((link) => {
               const isActive = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   prefetch={true}
-                  onClick={(e) => {
-                    if (pathname === '/' && link.href === '/') {
-                      e.preventDefault();
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    } else if (pathname !== link.href) {
-                      setIsNavigating(true);
-                    }
-                  }}
-                  className={`text-sm font-semibold transition-all relative px-3.5 py-2 rounded-lg cursor-pointer select-none active:scale-95 ${
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex items-center min-h-[44px] px-3 rounded-md text-sm font-medium transition-colors ${
                     isActive
-                      ? 'text-[#1B2A4A] bg-slate-100/80 font-bold'
-                      : 'text-slate-600 hover:text-[#1B2A4A] hover:bg-slate-100/60'
+                      ? 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
+                      : 'text-[#111827] hover:bg-[#F8FAFC]'
                   }`}
                 >
                   {link.label}
-                  {isActive && (
-                    <span className="absolute bottom-1 left-3.5 right-3.5 h-0.5 bg-[#E8701A] rounded-full pointer-events-none" />
-                  )}
                 </Link>
               );
             })}
           </nav>
 
-          {/* CTA & Actions */}
-          <div className="hidden md:flex items-center gap-3">
-            <Button
-              href="/book"
-              variant="accent"
-              size="md"
-              onClick={() => {
-                if (pathname !== '/book') setIsNavigating(true);
-              }}
-            >
+          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col gap-2">
+            <Button href="/book" variant="accent" size="md" className="w-full justify-center">
               Book a Service
-              <ArrowRight className="w-4 h-4 ml-1" />
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
-          </div>
-
-          {/* Mobile hamburger button */}
-          <div className="flex md:hidden items-center gap-2">
             <Button
-              href="/book"
-              variant="accent"
-              size="sm"
-              onClick={() => {
-                if (pathname !== '/book') setIsNavigating(true);
-              }}
+              href="/dashboard/login"
+              variant="outline"
+              size="md"
+              className="w-full justify-center"
             >
-              Book Service
+              Staff Login
             </Button>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2.5 rounded-lg text-slate-700 hover:bg-slate-100 active:bg-slate-200 cursor-pointer transition-colors"
-              aria-label="Toggle Navigation Menu"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
           </div>
-        </div>
-      </div>
 
-      {/* Mobile menu dropdown */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 space-y-3 animate-fade-in shadow-lg">
-          <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">Workshop Phone:</span>{' '}
-            <span className="font-mono text-orange-600">{WORKSHOP_CONFIG.phone}</span>
+          <div className="pt-2 text-xs text-[#64748B] space-y-1">
+            <p className="font-medium text-[#111827]">{WORKSHOP_CONFIG.addressShort}</p>
+            <p>{WORKSHOP_CONFIG.operatingHours.weekdays}</p>
           </div>
-          <nav className="flex flex-col space-y-2">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                prefetch={true}
-                onClick={() => {
-                  if (pathname === link.href) {
-                    setMobileMenuOpen(false);
-                  } else {
-                    setIsNavigating(true);
-                  }
-                }}
-                className={`px-4 py-3 rounded-lg text-sm font-semibold transition-colors cursor-pointer select-none active:scale-[0.98] ${
-                  pathname === link.href
-                    ? 'bg-orange-50 text-[#E8701A] font-bold'
-                    : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200'
-                }`}
-              >
-                {link.label}
-              </Link>
-            ))}
-            <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
-              <Button
-                href="/book"
-                variant="accent"
-                size="md"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  if (pathname !== '/book') setIsNavigating(true);
-                }}
-                className="w-full justify-center"
-              >
-                Book a Service
-                <ArrowRight className="w-4 h-4 ml-1" />
-              </Button>
-              <Link
-                href="/dashboard"
-                prefetch={true}
-                onClick={() => {
-                  if (pathname === '/dashboard') {
-                    setMobileMenuOpen(false);
-                  } else {
-                    setIsNavigating(true);
-                  }
-                }}
-                className="flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-[#1B2A4A] bg-slate-100 hover:bg-slate-200 active:bg-slate-300 transition-colors cursor-pointer select-none"
-              >
-                <LayoutDashboard className="w-4 h-4 text-[#E8701A]" />
-                Owner / Manager Dashboard
-              </Link>
-            </div>
-          </nav>
         </div>
       )}
     </header>

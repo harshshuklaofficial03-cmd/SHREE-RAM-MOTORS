@@ -3,80 +3,105 @@
 @tailwind utilities;
 
 :root {
-  --font-inter: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --brand-navy-900: #070b1f;
-  --brand-navy-800: #0c122a;
-  --brand-navy-700: #111a35;
-  --brand-navy-600: #162240;
-  --brand-navy-500: #1b2a4a;
-  --brand-orange-500: #e8701a;
-  --brand-orange-600: #c45e15;
-  --surface: #ffffff;
-  --background: #f8f9fb;
-  --border: #e2e6ee;
+  --brand-navy: #0f172a;
+  --brand-slate: #1e293b;
+  --brand-orange: #ea580c;
+  --brand-orange-hover: #c2410c;
+  --brand-bg: #f8fafc;
+  --brand-surface: #ffffff;
+  --brand-text: #111827;
+  --brand-muted: #64748b;
+  --brand-border: #e2e8f0;
 }
 
-html {
-  scroll-behavior: smooth;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color: var(--brand-text);
+    background-color: var(--brand-bg);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-manrope), 'Manrope', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand-orange);
+    outline-offset: 2px;
+  }
 }
 
-body {
-  color: #0f172a;
-  background-color: #f8f9fb;
-  font-family: var(--font-inter);
-  -webkit-font-smoothing: antialiased;
+/* Native <dialog> scroll containment & backdrop styling */
+dialog:modal {
+  overscroll-behavior: contain;
 }
 
-/* Glassmorphism utilities */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 230, 238, 0.8);
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
-.glass-panel-dark {
-  background: rgba(12, 18, 42, 0.88);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+/* Skip link utility */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: top 150ms ease;
 }
 
-/* Subtle glow for primary CTA buttons */
-.btn-glow-orange:hover {
-  box-shadow: 0 4px 20px -2px rgba(232, 112, 26, 0.35);
+.skip-link:focus {
+  top: 16px;
 }
 
-.btn-glow-navy:hover {
-  box-shadow: 0 4px 20px -2px rgba(27, 42, 74, 0.3);
-}
-
-/* Sleek custom scrollbars */
+/* Restrained scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f4f9;
+  background: #f1f5f9;
 }
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 9999px;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
 
-/* Animations */
-@keyframes fadeIn {
+/* Minimal fade transition respecting reduced motion */
+@keyframes srmFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: srmFadeIn 180ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-in {
+    animation: none;
+  }
 }

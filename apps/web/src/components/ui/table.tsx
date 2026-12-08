@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="relative w-full overflow-auto">
+    <div className="relative w-full overflow-x-auto">
       <table className={cn('w-full caption-bottom text-sm text-left', className)} {...props} />
     </div>
   );
@@ -15,7 +15,7 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn('[&_tr]:border-b border-slate-200 bg-slate-50/75', className)}
+      className={cn('[&_tr]:border-b border-[#E2E8F0] bg-[#F8FAFC]', className)}
       {...props}
     />
   );
@@ -29,7 +29,7 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
   return (
     <tr
       className={cn(
-        'border-b border-slate-200 transition-colors hover:bg-slate-50/80 data-[state=selected]:bg-slate-100',
+        'border-b border-[#E2E8F0] transition-colors duration-150 hover:bg-[#F8FAFC] data-[state=selected]:bg-[#F1F5F9]',
         className,
       )}
       {...props}
@@ -40,8 +40,9 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
 export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
+      scope="col"
       className={cn(
-        'h-11 px-4 text-xs font-semibold uppercase tracking-wider text-slate-500 align-middle [&:has([role=checkbox])]:pr-0',
+        'h-10 px-4 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] align-middle whitespace-nowrap',
         className,
       )}
       {...props}
@@ -52,7 +53,7 @@ export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTa
 export function TableCell({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn('p-4 align-middle [&:has([role=checkbox])]:pr-0 text-slate-700', className)}
+      className={cn('px-4 py-3 align-middle text-xs text-[#111827]', className)}
       {...props}
     />
   );

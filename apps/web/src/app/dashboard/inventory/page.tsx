@@ -18,6 +18,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function InventoryPage() {
   const [inventory, setInventory] = React.useState<MockInventoryItem[]>(INITIAL_INVENTORY);
@@ -36,7 +37,6 @@ export default function InventoryPage() {
       item.supplier.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesCategory = categoryFilter === 'ALL' || item.category === categoryFilter;
-
     return matchesSearch && matchesCategory;
   });
 
@@ -46,8 +46,8 @@ export default function InventoryPage() {
     category: 'Filters' as MockInventoryItem['category'],
     stock: 10,
     reorder: 5,
-    unitPrice: 500, // ₹
-    costPrice: 350, // ₹
+    unitPrice: 500,
+    costPrice: 350,
     supplier: '',
     shelf: 'Rack A-2',
   });
@@ -89,88 +89,79 @@ export default function InventoryPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">
-            Spare Parts & Inventory
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Track OEM replacement components, fluids, consumables, and replenishment alerts.
-          </p>
-        </div>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Inventory & Spare Parts"
+        description="Track OEM replacement components, fluids, shelf bins, and reorder alerts."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Part SKU
+          </Button>
+        }
+      />
 
-        <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Add Part SKU
-        </Button>
-      </div>
-
-      {/* ── LOW STOCK WARNING BANNER (IF ANY) ─────────────── */}
       {lowStockCount > 0 && (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-amber-900 text-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-amber-200/80 flex items-center justify-center text-amber-800 shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <div>
-              <span className="font-bold block">
-                {lowStockCount} Inventory Item{lowStockCount > 1 ? 's' : ''} at or below Reorder
-                Threshold
-              </span>
-              <span className="text-[11px] text-amber-700">
-                Replenish critical consumables to prevent workshop job card delays.
-              </span>
-            </div>
+        <div
+          role="status"
+          className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-amber-900 text-xs"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>
+                {lowStockCount} part{lowStockCount > 1 ? 's' : ''}
+              </strong>{' '}
+              at or below reorder threshold.
+            </span>
           </div>
           <Button
             size="sm"
             variant="outline"
-            className="border-amber-300 bg-amber-100/60 hover:bg-amber-100 text-amber-900 text-xs shrink-0"
+            className="border-amber-300 bg-white text-amber-900"
             onClick={() => setCategoryFilter('ALL')}
           >
-            Review Reorders
+            View All SKUs
           </Button>
         </div>
       )}
 
-      {/* ── SEARCH & CATEGORY FILTERS ─────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by part number (SRM-...), component name, or supplier..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Categories ({inventory.length})</option>
-              <option value="Oils & Fluids">Oils & Fluids</option>
-              <option value="Filters">Filters</option>
-              <option value="Brakes">Brakes</option>
-              <option value="Electrical">Electrical</option>
-              <option value="Engine Parts">Engine Parts</option>
-            </Select>
-          </div>
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search inventory"
+            placeholder="Search by SKU, component name, or supplier..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-      </Card>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="ALL">All Categories ({inventory.length})</option>
+            <option value="Oils & Fluids">Oils &amp; Fluids</option>
+            <option value="Filters">Filters</option>
+            <option value="Brakes">Brakes</option>
+            <option value="Electrical">Electrical</option>
+            <option value="Engine Parts">Engine Parts</option>
+          </Select>
+        </div>
+      </FilterBar>
 
-      {/* ── INVENTORY TABLE ───────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
               title="No inventory records found"
-              description="No spare parts match your search or category."
+              description="No spare parts match your search or category filter."
               actionLabel="Clear Filters"
               onAction={() => {
                 setSearchQuery('');
@@ -181,27 +172,27 @@ export default function InventoryPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Part SKU / Number</TableHead>
-                  <TableHead>Component Description</TableHead>
+                  <TableHead>SKU</TableHead>
+                  <TableHead>Part &amp; Supplier</TableHead>
                   <TableHead>Category</TableHead>
-                  <TableHead>Stock Level</TableHead>
-                  <TableHead>Shelf Location</TableHead>
-                  <TableHead className="text-right">Selling Price</TableHead>
-                  <TableHead className="text-right">Cost Price</TableHead>
+                  <TableHead>Stock</TableHead>
+                  <TableHead>Bin</TableHead>
+                  <TableHead className="text-right">Selling</TableHead>
+                  <TableHead className="text-right">Cost</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((item) => (
                   <TableRow key={item.id}>
-                    <TableCell className="font-mono font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="font-mono font-bold text-[#0F172A] whitespace-nowrap">
                       {item.partNumber}
                     </TableCell>
                     <TableCell>
-                      <span className="font-bold block text-xs text-slate-900">{item.name}</span>
-                      <span className="text-[11px] text-slate-400">{item.supplier}</span>
+                      <span className="font-semibold block text-[#111827]">{item.name}</span>
+                      <span className="text-[11px] text-[#64748B]">{item.supplier}</span>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-700">{item.category}</TableCell>
-                    <TableCell>
+                    <TableCell>{item.category}</TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <Badge
                           variant={
@@ -212,20 +203,20 @@ export default function InventoryPage() {
                                 : 'error'
                           }
                         >
-                          {item.quantityInStock} in stock
+                          {item.quantityInStock} qty
                         </Badge>
-                        <span className="text-[10px] text-slate-400">
-                          (min {item.reorderLevel})
+                        <span className="text-[11px] text-[#64748B] tabular-nums">
+                          min {item.reorderLevel}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs font-mono text-slate-600">
+                    <TableCell className="font-mono text-[#64748B] whitespace-nowrap">
                       {item.shelfLocation}
                     </TableCell>
-                    <TableCell className="text-right font-mono font-bold text-xs text-slate-900">
+                    <TableCell className="text-right font-mono font-bold tabular-nums">
                       {formatPaise(item.unitPricePaise)}
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-slate-500">
+                    <TableCell className="text-right font-mono text-[#64748B] tabular-nums">
                       {formatPaise(item.costPricePaise)}
                     </TableCell>
                   </TableRow>
@@ -236,18 +227,18 @@ export default function InventoryPage() {
         </CardContent>
       </Card>
 
-      {/* ── ADD INVENTORY ITEM MODAL ──────────────────────── */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Add Inventory Item"
-        description="Register an OEM spare part or fluid into workshop stock"
+        title="Add Inventory SKU"
+        description="Register a spare part or consumable into workshop stock"
       >
         <form onSubmit={handleCreateItem} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Part SKU / Number *</Label>
+              <Label htmlFor="inv-sku">Part SKU *</Label>
               <Input
+                id="inv-sku"
                 required
                 placeholder="e.g. SRM-OIL-0W20"
                 value={newItem.partNumber}
@@ -255,8 +246,9 @@ export default function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Category</Label>
+              <Label htmlFor="inv-cat">Category</Label>
               <Select
+                id="inv-cat"
                 value={newItem.category}
                 onChange={(e) =>
                   setNewItem({
@@ -265,7 +257,7 @@ export default function InventoryPage() {
                   })
                 }
               >
-                <option value="Oils & Fluids">Oils & Fluids</option>
+                <option value="Oils & Fluids">Oils &amp; Fluids</option>
                 <option value="Filters">Filters</option>
                 <option value="Brakes">Brakes</option>
                 <option value="Electrical">Electrical</option>
@@ -275,8 +267,9 @@ export default function InventoryPage() {
           </div>
 
           <div>
-            <Label>Component Name & Description *</Label>
+            <Label htmlFor="inv-name">Component Name *</Label>
             <Input
+              id="inv-name"
               required
               placeholder="e.g. Motul 0W-20 Full Synthetic Oil (3.5L)"
               value={newItem.name}
@@ -286,8 +279,9 @@ export default function InventoryPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Initial Quantity In Stock *</Label>
+              <Label htmlFor="inv-stock">Initial Stock *</Label>
               <Input
+                id="inv-stock"
                 type="number"
                 required
                 value={newItem.stock}
@@ -295,8 +289,9 @@ export default function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Reorder Threshold Alert</Label>
+              <Label htmlFor="inv-reorder">Reorder Threshold *</Label>
               <Input
+                id="inv-reorder"
                 type="number"
                 required
                 value={newItem.reorder}
@@ -307,8 +302,9 @@ export default function InventoryPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Selling Price to Customer (₹) *</Label>
+              <Label htmlFor="inv-sell">Selling Price (₹) *</Label>
               <Input
+                id="inv-sell"
                 type="number"
                 required
                 value={newItem.unitPrice}
@@ -316,8 +312,9 @@ export default function InventoryPage() {
               />
             </div>
             <div>
-              <Label>Purchase / Cost Price (₹) *</Label>
+              <Label htmlFor="inv-cost">Cost Price (₹) *</Label>
               <Input
+                id="inv-cost"
                 type="number"
                 required
                 value={newItem.costPrice}
@@ -328,17 +325,17 @@ export default function InventoryPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>OEM Supplier / Distributor</Label>
+              <Label htmlFor="inv-sup">Supplier</Label>
               <Input
-                placeholder="e.g. Castrol Distributor"
+                id="inv-sup"
                 value={newItem.supplier}
                 onChange={(e) => setNewItem({ ...newItem, supplier: e.target.value })}
               />
             </div>
             <div>
-              <Label>Shelf Location Bin</Label>
+              <Label htmlFor="inv-bin">Shelf Bin</Label>
               <Input
-                placeholder="e.g. Rack B-4"
+                id="inv-bin"
                 value={newItem.shelf}
                 onChange={(e) => setNewItem({ ...newItem, shelf: e.target.value })}
               />
@@ -350,7 +347,7 @@ export default function InventoryPage() {
               Cancel
             </Button>
             <Button type="submit" variant="accent">
-              Save Inventory Item
+              Save SKU
             </Button>
           </div>
         </form>

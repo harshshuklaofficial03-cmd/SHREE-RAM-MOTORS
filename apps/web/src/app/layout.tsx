@@ -1,25 +1,42 @@
 import type { Metadata } from 'next';
+import { Manrope, Inter } from 'next/font/google';
 import './globals.css';
 
+const manrope = Manrope({
+  subsets: ['latin'],
+  weight: ['500', '600', '700', '800'],
+  variable: '--font-manrope',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
-  title: 'Shree Ram Motors — Premium Multi-Brand Automotive Care',
+  title: {
+    default: 'Shree Ram Motors — Multi-Brand Automotive Care | Shantipuram, Prayagraj',
+    template: '%s | Shree Ram Motors',
+  },
   description:
-    'Shree Ram Motors delivers precision vehicle maintenance, OEM spare parts, computerized diagnostics, and transparent car repair services in India.',
+    'Multi-brand automotive repair, periodic maintenance, computerized diagnostics, and transparent digital job cards at Shantipuram, Phaphamau, Prayagraj.',
   keywords: [
-    'Car service',
-    'Automotive workshop',
     'Shree Ram Motors',
-    'Car maintenance',
-    'Brake repair',
-    'Car diagnostics',
-    'Engine overhaul',
+    'Car service Prayagraj',
+    'Car repair Shantipuram Phaphamau',
+    'Multi-brand car workshop',
+    'Computerized car diagnostics',
+    'Brake and clutch repair',
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="antialiased min-h-screen selection:bg-orange-500 selection:text-white">
+    <html lang="en" className={`${manrope.variable} ${inter.variable}`}>
+      <body className="min-h-screen bg-[#F8FAFC] text-[#111827] font-sans antialiased selection:bg-[#EA580C] selection:text-white">
         {children}
       </body>
     </html>

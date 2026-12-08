@@ -1,54 +1,45 @@
 // ──────────────────────────────────────────────
 // Theme — Brand design tokens for Shree Ram Motors
-//
-// Design direction: premium automotive identity
-//   Primary:   Dark navy blue
-//   Surface:   White / neutral backgrounds
-//   Accent:    Restrained orange
-//   Text:      Near-black / slate greys
 // ──────────────────────────────────────────────
 
 export const colors = {
-  // ── Brand ────────────────────────────────
   navy: {
-    50: '#EEF1F6',
-    100: '#D5DBE7',
-    200: '#ABB7CF',
-    300: '#8193B7',
-    400: '#576F9F',
-    500: '#1B2A4A', // primary brand
-    600: '#162240',
-    700: '#111A35',
-    800: '#0C122A',
-    900: '#070B1F',
+    50: '#F1F5F9',
+    100: '#E2E8F0',
+    200: '#CBD5E1',
+    300: '#94A3B8',
+    400: '#64748B',
+    500: '#1E293B', // secondary slate
+    600: '#162033',
+    700: '#0F172A', // primary navy
+    800: '#0B1120',
+    900: '#070B14',
   },
   orange: {
-    50: '#FFF4ED',
-    100: '#FFE4D1',
-    200: '#FFC9A3',
-    300: '#FFAD75',
-    400: '#FF9247',
-    500: '#E8701A', // accent
-    600: '#C45E15',
-    700: '#A04C10',
-    800: '#7C3A0B',
-    900: '#582806',
+    50: '#FFF7ED',
+    100: '#FFEDD5',
+    200: '#FED7AA',
+    300: '#FDBA74',
+    400: '#FB923C',
+    500: '#EA580C', // accent orange
+    600: '#C2410C',
+    700: '#9A3412',
+    800: '#7C2D12',
+    900: '#431407',
   },
 
-  // ── Neutrals ─────────────────────────────
   white: '#FFFFFF',
-  background: '#F8F9FB',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
-  border: '#E2E6EE',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
+  border: '#E2E8F0',
+  textPrimary: '#111827',
+  textSecondary: '#64748B',
   textMuted: '#94A3B8',
 
-  // ── Semantic ─────────────────────────────
-  success: '#16A34A',
-  warning: '#EAB308',
-  error: '#DC2626',
-  info: '#2563EB',
+  success: '#15803D',
+  warning: '#B45309',
+  error: '#B91C1C',
+  info: '#1D4ED8',
 } as const;
 
 export const spacing = {
@@ -63,15 +54,16 @@ export const spacing = {
 
 export const borderRadius = {
   sm: 4,
-  md: 8,
-  lg: 12,
-  xl: 16,
+  md: 6,
+  lg: 8,
+  xl: 12,
   full: 9999,
 } as const;
 
 export const fontFamily = {
-  sans: '"Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif',
-  mono: '"JetBrains Mono", "Fira Code", monospace',
+  heading: '"Manrope", system-ui, -apple-system, sans-serif',
+  sans: '"Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
 } as const;
 
 export const fontSize = {
@@ -86,13 +78,12 @@ export const fontSize = {
 } as const;
 
 export const shadows = {
-  sm: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-  md: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-  lg: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
-  xl: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+  sm: '0 1px 2px 0 rgba(15, 23, 42, 0.04)',
+  md: '0 4px 6px -1px rgba(15, 23, 42, 0.06)',
+  lg: '0 10px 15px -3px rgba(15, 23, 42, 0.08)',
+  xl: '0 20px 25px -5px rgba(15, 23, 42, 0.1)',
 } as const;
 
-/** Full theme object for convenience */
 export const theme = {
   colors,
   spacing,

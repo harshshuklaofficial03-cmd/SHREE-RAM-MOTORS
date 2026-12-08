@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
 import { BookingModel, BookingStatus } from '@/lib/db/models/booking.model';
@@ -33,6 +34,17 @@ export async function GET(
       },
       error: null,
     });
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return NextResponse.json(
+      {
+        success: false,
+        data: null,
+        error: { code: 'INVALID_ID', message: 'Invalid booking ID format' },
+      },
+      { status: 400 },
+    );
   }
 
   try {
@@ -82,11 +94,24 @@ export async function PATCH(
 
   const { id } = params;
 
+  let body: Record<string, unknown>;
   try {
-    const body = await request.json();
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      {
+        success: false,
+        data: null,
+        error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON' },
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
     const { status, notes } = body;
 
-    if (status && !VALID_STATUSES.includes(status)) {
+    if (status !== undefined && (typeof status !== 'string' || !VALID_STATUSES.includes(status as BookingStatus))) {
       return NextResponse.json(
         {
           success: false,
@@ -100,18 +125,40 @@ export async function PATCH(
       );
     }
 
+    if (notes !== undefined && notes !== null && typeof notes !== 'string') {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: { code: 'VALIDATION_FAILED', message: 'Notes must be a string or null' },
+        },
+        { status: 400 },
+      );
+    }
+
     if (!isMongoConfigured()) {
       return NextResponse.json({
         success: true,
         data: {
           id,
-          status: status || 'confirmed',
+          status: (status as BookingStatus) || 'confirmed',
           notes: notes || undefined,
           isPersisted: false,
           note: 'MongoDB is pending configuration. Status updated in demo mode.',
         },
         error: null,
       });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: { code: 'INVALID_ID', message: 'Invalid booking ID format' },
+        },
+        { status: 400 },
+      );
     }
 
     await connectToDatabase();

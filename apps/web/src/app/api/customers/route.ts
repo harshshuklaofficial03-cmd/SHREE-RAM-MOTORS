@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { requireAuth } from '@/lib/auth/session';
+import { escapeRegex } from '@/lib/utils';
 
 export async function GET(request: NextRequest) {
   // Protect customer list — requires OWNER or SUPERVISOR role
@@ -26,17 +27,20 @@ export async function GET(request: NextRequest) {
   try {
     await connectToDatabase();
     const url = new URL(request.url);
-    const limit = Math.min(Number(url.searchParams.get('limit')) || 20, 100);
+    const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
     const page = Math.max(Number(url.searchParams.get('page')) || 1, 1);
     const skip = (page - 1) * limit;
     const query = url.searchParams.get('q')?.trim();
 
     const filter: Record<string, unknown> = {};
     if (query) {
-      filter.$or = [
-        { fullName: { $regex: query, $options: 'i' } },
-        { phone: { $regex: query.replace(/\D/g, '') || query, $options: 'i' } },
-      ];
+      const safeQuery = escapeRegex(query);
+      const digitsOnly = query.replace(/\D/g, '');
+      const orClauses: Record<string, unknown>[] = [{ fullName: { $regex: safeQuery, $options: 'i' } }];
+      if (digitsOnly) {
+        orClauses.push({ phone: { $regex: escapeRegex(digitsOnly), $options: 'i' } });
+      }
+      filter.$or = orClauses;
     }
 
     const [items, total] = await Promise.all([

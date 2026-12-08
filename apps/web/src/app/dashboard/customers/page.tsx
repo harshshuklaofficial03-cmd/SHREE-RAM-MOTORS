@@ -18,6 +18,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function CustomersPage() {
   const [customers, setCustomers] = React.useState<MockCustomer[]>(INITIAL_CUSTOMERS);
@@ -44,10 +45,10 @@ export default function CustomersPage() {
       id: `cust-${Date.now()}`,
       name: newCustomer.name,
       phone: newCustomer.phone.startsWith('+91') ? newCustomer.phone : `+91 ${newCustomer.phone}`,
-      email: newCustomer.email || 'customer@example.com',
+      email: newCustomer.email || '—',
       vehiclesCount: 1,
       totalSpentPaise: 0,
-      lastVisit: new Date().toISOString().split('T')[0] || '2026-10-19',
+      lastVisit: new Date().toISOString().split('T')[0] || '2026-12-08',
       status: 'ACTIVE',
     };
     setCustomers([created, ...customers]);
@@ -56,37 +57,35 @@ export default function CustomersPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">Customer Directory</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Manage registered car owners, lifetime service history, and communication details.
-          </p>
-        </div>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Customers"
+        description="Vehicle owners, contact records, and workshop spend history."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Customer
+          </Button>
+        }
+      />
 
-        <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Add Customer
-        </Button>
-      </div>
-
-      {/* ── SEARCH CARD ───────────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+      <FilterBar>
+        <div className="sm:col-span-12 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
           <Input
+            aria-label="Search customers"
             placeholder="Search by customer name, phone number, or email..."
-            className="pl-9 text-xs"
+            className="pl-9"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── CUSTOMERS TABLE ───────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
@@ -99,10 +98,10 @@ export default function CustomersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Customer Name</TableHead>
-                  <TableHead>Contact Phone</TableHead>
-                  <TableHead>Email Address</TableHead>
-                  <TableHead>Vehicles Owned</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Vehicles</TableHead>
                   <TableHead>Lifetime Spend</TableHead>
                   <TableHead>Last Visit</TableHead>
                   <TableHead className="text-right">Action</TableHead>
@@ -113,24 +112,26 @@ export default function CustomersPage() {
                   <TableRow key={c.id}>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                        <span className="w-7 h-7 rounded bg-[#F1F5F9] border border-[#E2E8F0] text-[#0F172A] font-bold text-[11px] flex items-center justify-center shrink-0">
                           {c.name.slice(0, 2).toUpperCase()}
-                        </div>
-                        <span className="font-bold text-xs text-slate-900">{c.name}</span>
+                        </span>
+                        <span className="font-semibold text-[#111827]">{c.name}</span>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-700">{c.phone}</TableCell>
-                    <TableCell className="text-xs text-slate-500">{c.email}</TableCell>
+                    <TableCell className="font-mono whitespace-nowrap">{c.phone}</TableCell>
+                    <TableCell className="text-[#64748B]">{c.email}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs">
-                        <Car className="w-3 h-3 mr-1 text-slate-500" />
-                        {c.vehiclesCount} Vehicle{c.vehiclesCount > 1 ? 's' : ''}
+                      <Badge variant="outline">
+                        <Car className="w-3 h-3 mr-1 text-[#64748B]" aria-hidden="true" />
+                        {c.vehiclesCount}
                       </Badge>
                     </TableCell>
-                    <TableCell className="font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="font-mono font-bold text-[#0F172A] tabular-nums">
                       {formatPaise(c.totalSpentPaise)}
                     </TableCell>
-                    <TableCell className="text-xs text-slate-500">{c.lastVisit}</TableCell>
+                    <TableCell className="text-[#64748B] whitespace-nowrap">
+                      {c.lastVisit}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => setSelectedCustomer(c)}>
                         Profile
@@ -144,50 +145,44 @@ export default function CustomersPage() {
         </CardContent>
       </Card>
 
-      {/* ── CUSTOMER PROFILE MODAL ────────────────────────── */}
       {selectedCustomer && (
         <Modal
           isOpen={Boolean(selectedCustomer)}
           onClose={() => setSelectedCustomer(null)}
-          title={`Customer: ${selectedCustomer.name}`}
-          description="Customer profile and workshop transaction summary"
+          title={selectedCustomer.name}
+          description="Customer contact and workshop transaction summary"
         >
           <div className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-4">
+            <dl className="p-4 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">Phone</span>
-                <span className="font-mono text-sm font-bold text-slate-800">
+                <dt className="text-[#64748B]">Phone</dt>
+                <dd className="font-mono font-bold text-sm text-[#0F172A] mt-0.5">
                   {selectedCustomer.phone}
-                </span>
+                </dd>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">Email</span>
-                <span className="text-sm font-medium text-slate-700">{selectedCustomer.email}</span>
+                <dt className="text-[#64748B]">Email</dt>
+                <dd className="font-medium text-sm text-[#111827] mt-0.5">
+                  {selectedCustomer.email}
+                </dd>
               </div>
-            </div>
-
+            </dl>
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Vehicles
-                </span>
-                <span className="text-base font-black text-[#1B2A4A]">
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Vehicles</span>
+                <span className="text-base font-bold text-[#0F172A] tabular-nums">
                   {selectedCustomer.vehiclesCount}
                 </span>
               </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Total Spend
-                </span>
-                <span className="text-base font-black text-emerald-700">
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Total Spend</span>
+                <span className="text-base font-bold text-emerald-700 tabular-nums">
                   {formatPaise(selectedCustomer.totalSpentPaise)}
                 </span>
               </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Last Visit
-                </span>
-                <span className="text-sm font-semibold text-slate-800">
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Last Visit</span>
+                <span className="text-sm font-semibold text-[#111827]">
                   {selectedCustomer.lastVisit}
                 </span>
               </div>
@@ -196,26 +191,28 @@ export default function CustomersPage() {
         </Modal>
       )}
 
-      {/* ── ADD CUSTOMER MODAL ────────────────────────────── */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Add New Customer"
-        description="Register a new vehicle owner in workshop directory"
+        title="Add Customer"
+        description="Register a new vehicle owner"
       >
         <form onSubmit={handleCreateCustomer} className="space-y-4">
           <div>
-            <Label>Full Name *</Label>
+            <Label htmlFor="cust-add-name">Full Name *</Label>
             <Input
+              id="cust-add-name"
               required
-              placeholder="e.g. Anand Mahindra"
+              placeholder="e.g. Anand Singh"
               value={newCustomer.name}
               onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })}
             />
           </div>
           <div>
-            <Label>Mobile Number *</Label>
+            <Label htmlFor="cust-add-phone">Mobile Number *</Label>
             <Input
+              id="cust-add-phone"
+              type="tel"
               required
               placeholder="e.g. 98100 12345"
               value={newCustomer.phone}
@@ -223,15 +220,15 @@ export default function CustomersPage() {
             />
           </div>
           <div>
-            <Label>Email Address (Optional)</Label>
+            <Label htmlFor="cust-add-email">Email (Optional)</Label>
             <Input
+              id="cust-add-email"
               type="email"
-              placeholder="anand@example.com"
+              placeholder="customer@example.com"
               value={newCustomer.email}
               onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })}
             />
           </div>
-
           <div className="pt-2 flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setIsAddModalOpen(false)}>
               Cancel

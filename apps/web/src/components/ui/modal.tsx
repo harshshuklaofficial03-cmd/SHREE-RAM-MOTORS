@@ -21,23 +21,60 @@ export function Modal({
   children,
   maxWidth = 'lg',
 }: ModalProps) {
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.style.overflow = 'unset';
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
 
-  if (!isOpen) return null;
+  React.useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  React.useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const handleClose = () => {
+      onClose();
+    };
+
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const rect = dialog.getBoundingClientRect();
+      return (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      );
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+
+    dialog.addEventListener('close', handleClose);
+    dialog.addEventListener('pointerdown', handlePointerDown);
+    dialog.addEventListener('pointerup', handlePointerUp);
+
+    return () => {
+      dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('pointerdown', handlePointerDown);
+      dialog.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [onClose]);
 
   const maxW = {
     sm: 'max-w-sm',
@@ -47,30 +84,34 @@ export function Modal({
     '2xl': 'max-w-2xl',
   };
 
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div
-        className={cn(
-          'w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transition-all',
-          maxW[maxWidth],
-        )}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/60">
-          <div>
-            <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
-            {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-            aria-label="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className={cn(
+        'w-[calc(100%-2rem)] m-auto rounded-lg border border-[#E2E8F0] bg-white p-0 text-[#111827] shadow-xl open:flex open:flex-col',
+        maxW[maxWidth],
+      )}
+    >
+      <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+        <div className="min-w-0">
+          <h2 id={titleId} className="text-base font-bold text-[#0F172A] leading-snug">
+            {title}
+          </h2>
+          {description && <p className="text-xs text-[#64748B] mt-0.5">{description}</p>}
         </div>
-        <div className="p-6 max-h-[80vh] overflow-y-auto">{children}</div>
+        <button
+          type="button"
+          onClick={() => dialogRef.current?.close()}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[#64748B] hover:bg-[#E2E8F0]/60 hover:text-[#111827] transition-colors cursor-pointer"
+          aria-label="Close dialog"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+      <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+    </dialog>
   );
 }

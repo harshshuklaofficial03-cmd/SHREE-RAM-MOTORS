@@ -17,6 +17,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function VehiclesPage() {
   const [vehicles, setVehicles] = React.useState<MockVehicle[]>(INITIAL_VEHICLES);
@@ -33,7 +34,6 @@ export default function VehiclesPage() {
       v.ownerName.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesFuel = fuelFilter === 'ALL' || v.fuelType === fuelFilter;
-
     return matchesSearch && matchesFuel;
   });
 
@@ -62,7 +62,7 @@ export default function VehiclesPage() {
       odometerKm: Number(newVehicle.odometer),
       ownerName: newVehicle.owner,
       ownerPhone: newVehicle.phone,
-      lastServiceDate: new Date().toISOString().split('T')[0] || '2026-10-19',
+      lastServiceDate: new Date().toISOString().split('T')[0] || '2026-12-08',
     };
     setVehicles([created, ...vehicles]);
     setIsAddModalOpen(false);
@@ -80,55 +80,49 @@ export default function VehiclesPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">
-            Vehicle Fleet Registry
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Registered customer automobiles, powertrain specifications, and odometer readings.
-          </p>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Vehicles"
+        description="Registered customer automobiles, fuel types, and recorded odometer history."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Register Vehicle
+          </Button>
+        }
+      />
+
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search vehicles"
+            placeholder="Search by registration plate, make, model, or owner..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-
-        <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Register Vehicle
-        </Button>
-      </div>
-
-      {/* ── SEARCH & FILTER ───────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by registration plate, make, model, or owner..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={fuelFilter}
-              onChange={(e) => setFuelFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Fuel Types ({vehicles.length})</option>
-              <option value="PETROL">Petrol</option>
-              <option value="DIESEL">Diesel</option>
-              <option value="CNG">CNG</option>
-              <option value="ELECTRIC">Electric</option>
-              <option value="HYBRID">Hybrid</option>
-            </Select>
-          </div>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter by fuel type"
+            value={fuelFilter}
+            onChange={(e) => setFuelFilter(e.target.value)}
+          >
+            <option value="ALL">All Fuel Types ({vehicles.length})</option>
+            <option value="PETROL">Petrol</option>
+            <option value="DIESEL">Diesel</option>
+            <option value="CNG">CNG</option>
+            <option value="ELECTRIC">Electric</option>
+            <option value="HYBRID">Hybrid</option>
+          </Select>
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── VEHICLES TABLE ────────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
@@ -144,11 +138,11 @@ export default function VehiclesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Registration Plate</TableHead>
-                  <TableHead>Vehicle Description</TableHead>
+                  <TableHead>Registration</TableHead>
+                  <TableHead>Vehicle</TableHead>
                   <TableHead>Powertrain</TableHead>
                   <TableHead>Odometer</TableHead>
-                  <TableHead>Registered Owner</TableHead>
+                  <TableHead>Owner</TableHead>
                   <TableHead>Last Service</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -156,19 +150,18 @@ export default function VehiclesPage() {
               <TableBody>
                 {filtered.map((v) => (
                   <TableRow key={v.id}>
-                    <TableCell>
-                      {/* Indian registration plate visual */}
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900 text-white font-mono font-black text-xs tracking-wider border border-slate-700 shadow-sm">
-                        <span className="text-[9px] text-[#E8701A] font-bold">IND</span>
-                        <span>{v.registrationNumber}</span>
-                      </div>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0F172A] text-white font-mono font-bold text-xs">
+                        <span className="text-[9px] text-[#FB923C]">IND</span>
+                        {v.registrationNumber}
+                      </span>
                     </TableCell>
                     <TableCell>
-                      <span className="font-bold block text-xs text-slate-900">
+                      <span className="font-semibold block text-[#111827]">
                         {v.make} {v.model}
                       </span>
-                      <span className="text-[11px] text-slate-500">
-                        {v.year} • {v.color}
+                      <span className="text-[11px] text-[#64748B]">
+                        {v.year} · {v.color}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -180,26 +173,23 @@ export default function VehiclesPage() {
                               ? 'success'
                               : 'default'
                         }
-                        className="text-xs font-semibold"
                       >
                         {v.fuelType}
                       </Badge>
                     </TableCell>
-                    <TableCell>
-                      <span className="font-mono text-xs font-bold text-slate-800">
-                        {v.odometerKm.toLocaleString('en-IN')} km
-                      </span>
+                    <TableCell className="font-mono font-semibold tabular-nums whitespace-nowrap">
+                      {v.odometerKm.toLocaleString('en-IN')} km
                     </TableCell>
                     <TableCell>
-                      <span className="font-semibold block text-xs text-slate-900">
-                        {v.ownerName}
-                      </span>
-                      <span className="text-[11px] text-slate-400">{v.ownerPhone}</span>
+                      <span className="font-semibold block text-[#111827]">{v.ownerName}</span>
+                      <span className="text-[11px] text-[#64748B] font-mono">{v.ownerPhone}</span>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-500">{v.lastServiceDate}</TableCell>
+                    <TableCell className="text-[#64748B] whitespace-nowrap">
+                      {v.lastServiceDate}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => setSelectedVehicle(v)}>
-                        <Eye className="w-3.5 h-3.5 mr-1" />
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                         Details
                       </Button>
                     </TableCell>
@@ -211,53 +201,41 @@ export default function VehiclesPage() {
         </CardContent>
       </Card>
 
-      {/* ── VEHICLE DETAILS MODAL ─────────────────────────── */}
       {selectedVehicle && (
         <Modal
           isOpen={Boolean(selectedVehicle)}
           onClose={() => setSelectedVehicle(null)}
-          title={`Vehicle: ${selectedVehicle.registrationNumber}`}
+          title={selectedVehicle.registrationNumber}
           description={`${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.year})`}
         >
           <div className="space-y-4 text-xs">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-4">
+            <dl className="p-4 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Registered Owner
-                </span>
-                <span className="font-bold text-slate-800 text-sm block">
+                <dt className="text-[#64748B]">Registered Owner</dt>
+                <dd className="font-bold text-sm text-[#0F172A] mt-0.5">
                   {selectedVehicle.ownerName}
-                </span>
-                <span className="text-slate-600 font-mono">{selectedVehicle.ownerPhone}</span>
+                </dd>
+                <dd className="text-[#64748B] font-mono">{selectedVehicle.ownerPhone}</dd>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Recorded Odometer
-                </span>
-                <span className="font-mono text-sm font-bold text-[#1B2A4A]">
+                <dt className="text-[#64748B]">Recorded Odometer</dt>
+                <dd className="font-mono text-sm font-bold text-[#0F172A] tabular-nums mt-0.5">
                   {selectedVehicle.odometerKm.toLocaleString('en-IN')} km
-                </span>
+                </dd>
               </div>
-            </div>
-
+            </dl>
             <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Fuel Type
-                </span>
-                <span className="text-sm font-bold text-slate-800">{selectedVehicle.fuelType}</span>
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Fuel</span>
+                <span className="font-bold text-[#0F172A]">{selectedVehicle.fuelType}</span>
               </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">Color</span>
-                <span className="text-sm font-semibold text-slate-800">
-                  {selectedVehicle.color}
-                </span>
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Color</span>
+                <span className="font-semibold text-[#111827]">{selectedVehicle.color}</span>
               </div>
-              <div className="p-3 bg-white rounded-lg border border-slate-200">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Last Serviced
-                </span>
-                <span className="text-sm font-semibold text-slate-800">
+              <div className="p-3 rounded-md border border-[#E2E8F0]">
+                <span className="text-[#64748B] block">Last Service</span>
+                <span className="font-semibold text-[#111827]">
                   {selectedVehicle.lastServiceDate}
                 </span>
               </div>
@@ -266,27 +244,28 @@ export default function VehiclesPage() {
         </Modal>
       )}
 
-      {/* ── ADD VEHICLE MODAL ─────────────────────────────── */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Register New Vehicle"
-        description="Add a customer car into the workshop fleet database"
+        title="Register Vehicle"
+        description="Add a customer automobile to the workshop registry"
       >
         <form onSubmit={handleCreateVehicle} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Registration Number *</Label>
+              <Label htmlFor="veh-reg">Registration Number *</Label>
               <Input
+                id="veh-reg"
                 required
-                placeholder="e.g. DL 01 AB 9999"
+                placeholder="e.g. UP 70 AB 9999"
                 value={newVehicle.regNo}
                 onChange={(e) => setNewVehicle({ ...newVehicle, regNo: e.target.value })}
               />
             </div>
             <div>
-              <Label>Fuel Type</Label>
+              <Label htmlFor="veh-fuel">Fuel Type</Label>
               <Select
+                id="veh-fuel"
                 value={newVehicle.fuelType}
                 onChange={(e) =>
                   setNewVehicle({
@@ -304,21 +283,23 @@ export default function VehiclesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Vehicle Make *</Label>
+              <Label htmlFor="veh-make">Make *</Label>
               <Input
+                id="veh-make"
                 required
-                placeholder="e.g. Maruti Suzuki / Hyundai"
+                placeholder="e.g. Maruti Suzuki"
                 value={newVehicle.make}
                 onChange={(e) => setNewVehicle({ ...newVehicle, make: e.target.value })}
               />
             </div>
             <div>
-              <Label>Model & Variant *</Label>
+              <Label htmlFor="veh-model">Model &amp; Variant *</Label>
               <Input
+                id="veh-model"
                 required
-                placeholder="e.g. Brezza ZXi AT"
+                placeholder="e.g. Brezza ZXi"
                 value={newVehicle.model}
                 onChange={(e) => setNewVehicle({ ...newVehicle, model: e.target.value })}
               />
@@ -327,45 +308,51 @@ export default function VehiclesPage() {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <Label>Manufacturing Year</Label>
+              <Label htmlFor="veh-year">Year</Label>
               <Input
+                id="veh-year"
                 type="number"
                 value={newVehicle.year}
                 onChange={(e) => setNewVehicle({ ...newVehicle, year: Number(e.target.value) })}
               />
             </div>
             <div>
-              <Label>Exterior Color</Label>
+              <Label htmlFor="veh-color">Color</Label>
               <Input
+                id="veh-color"
                 value={newVehicle.color}
                 onChange={(e) => setNewVehicle({ ...newVehicle, color: e.target.value })}
               />
             </div>
             <div>
-              <Label>Odometer (km)</Label>
+              <Label htmlFor="veh-odo">Odometer (km)</Label>
               <Input
+                id="veh-odo"
                 type="number"
                 value={newVehicle.odometer}
-                onChange={(e) => setNewVehicle({ ...newVehicle, odometer: Number(e.target.value) })}
+                onChange={(e) =>
+                  setNewVehicle({ ...newVehicle, odometer: Number(e.target.value) })
+                }
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Owner Name *</Label>
+              <Label htmlFor="veh-owner">Owner Name *</Label>
               <Input
+                id="veh-owner"
                 required
-                placeholder="Customer full name"
                 value={newVehicle.owner}
                 onChange={(e) => setNewVehicle({ ...newVehicle, owner: e.target.value })}
               />
             </div>
             <div>
-              <Label>Owner Phone *</Label>
+              <Label htmlFor="veh-phone">Owner Phone *</Label>
               <Input
+                id="veh-phone"
+                type="tel"
                 required
-                placeholder="Customer phone"
                 value={newVehicle.phone}
                 onChange={(e) => setNewVehicle({ ...newVehicle, phone: e.target.value })}
               />

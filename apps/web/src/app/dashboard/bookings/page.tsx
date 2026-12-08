@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useSearchParams } from 'next/navigation';
 import { INITIAL_BOOKINGS, MockBooking, PUBLIC_SERVICES } from '@/lib/mock-data';
 import { TIME_SLOTS } from '@srm/config';
 import { Search, Plus, Eye } from 'lucide-react';
@@ -18,31 +19,53 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function BookingsManagementPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="p-8 text-xs text-[#64748B]">Loading bookings workspace...</div>
+      }
+    >
+      <BookingsManagementContent />
+    </React.Suspense>
+  );
+}
+
+function BookingsManagementContent() {
+  const searchParams = useSearchParams();
+  const deepLinkId = searchParams.get('id');
+
   const [bookings, setBookings] = React.useState<MockBooking[]>(INITIAL_BOOKINGS);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<string>('ALL');
   const [selectedBooking, setSelectedBooking] = React.useState<MockBooking | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
 
-  // Load from localStorage if any online booking was created
   React.useEffect(() => {
     try {
       const stored = localStorage.getItem('srm_bookings');
       if (stored) {
-        const parsed = JSON.parse(stored);
-        setBookings([
+        const parsed: MockBooking[] = JSON.parse(stored);
+        const merged = [
           ...parsed,
-          ...INITIAL_BOOKINGS.filter((b) => !parsed.some((p: MockBooking) => p.id === b.id)),
-        ]);
+          ...INITIAL_BOOKINGS.filter((b) => !parsed.some((p) => p.id === b.id)),
+        ];
+        setBookings(merged);
+        if (deepLinkId) {
+          const found = merged.find((b) => b.id === deepLinkId);
+          if (found) setSelectedBooking(found);
+        }
+      } else if (deepLinkId) {
+        const found = INITIAL_BOOKINGS.find((b) => b.id === deepLinkId);
+        if (found) setSelectedBooking(found);
       }
     } catch {
       // fallback
     }
-  }, []);
+  }, [deepLinkId]);
 
-  // Filtered list
   const filteredBookings = bookings.filter((b) => {
     const matchesSearch =
       b.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -51,7 +74,6 @@ export default function BookingsManagementPage() {
       b.customerPhone.includes(searchQuery);
 
     const matchesStatus = statusFilter === 'ALL' || b.status === statusFilter;
-
     return matchesSearch && matchesStatus;
   });
 
@@ -63,7 +85,6 @@ export default function BookingsManagementPage() {
     }
   };
 
-  // Form state for creating a manual booking
   const [newBookingData, setNewBookingData] = React.useState({
     name: '',
     phone: '',
@@ -85,7 +106,7 @@ export default function BookingsManagementPage() {
       registrationNumber: newBookingData.regNo.toUpperCase(),
       carModel: newBookingData.carModel,
       serviceCategory: newBookingData.service,
-      preferredDate: newBookingData.date || '2026-10-22',
+      preferredDate: newBookingData.date || '2026-12-10',
       preferredTimeSlot: newBookingData.slot,
       notes: newBookingData.notes || 'Walk-in booking created by supervisor',
       status: 'CONFIRMED',
@@ -107,61 +128,54 @@ export default function BookingsManagementPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">
-            Bookings & Appointments
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Review online appointment requests, schedule intake slots, and issue job cards.
-          </p>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Bookings & Appointments"
+        description="Review online requests, confirm arrival slots, and manage walk-in intake."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            New Intake Booking
+          </Button>
+        }
+      />
+
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search bookings"
+            placeholder="Search by customer, phone, registration, or booking code..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-
-        <Button variant="accent" size="sm" onClick={() => setIsAddModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Create Intake Booking
-        </Button>
-      </div>
-
-      {/* ── FILTERS & SEARCH BAR ───────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by customer name, phone, car registration, or booking code..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          <div className="sm:col-span-4">
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Statuses ({bookings.length})</option>
-              <option value="PENDING">Pending Confirmation</option>
-              <option value="CONFIRMED">Confirmed Slots</option>
-              <option value="IN_PROGRESS">In Progress in Bay</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </Select>
-          </div>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter bookings by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">All Statuses ({bookings.length})</option>
+            <option value="PENDING">Pending</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </Select>
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── BOOKINGS LIST TABLE ───────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filteredBookings.length === 0 ? (
             <EmptyState
               title="No bookings found"
-              description="No service appointments matched your search or status filter."
+              description="No appointments matched your search or status filter."
               actionLabel="Clear Filters"
               onAction={() => {
                 setSearchQuery('');
@@ -173,40 +187,36 @@ export default function BookingsManagementPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Code</TableHead>
-                  <TableHead>Customer Details</TableHead>
-                  <TableHead>Vehicle Info</TableHead>
-                  <TableHead>Requested Service</TableHead>
-                  <TableHead>Schedule Slot</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Vehicle</TableHead>
+                  <TableHead>Service</TableHead>
+                  <TableHead>Slot</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredBookings.map((b) => (
                   <TableRow key={b.id}>
-                    <TableCell className="font-mono font-bold text-xs text-[#1B2A4A]">
+                    <TableCell className="font-mono font-bold text-[#0F172A] whitespace-nowrap">
                       {b.bookingCode}
                     </TableCell>
                     <TableCell>
-                      <span className="font-bold block text-xs text-slate-900">
-                        {b.customerName}
-                      </span>
-                      <span className="text-[11px] text-slate-500 font-mono">
+                      <span className="font-semibold block text-[#111827]">{b.customerName}</span>
+                      <span className="text-[11px] text-[#64748B] font-mono">
                         {b.customerPhone}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="font-bold block text-xs text-slate-800">
+                      <span className="font-mono font-semibold block text-[#0F172A]">
                         {b.registrationNumber}
                       </span>
-                      <span className="text-[11px] text-slate-500">{b.carModel}</span>
+                      <span className="text-[11px] text-[#64748B]">{b.carModel}</span>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-700">{b.serviceCategory}</TableCell>
-                    <TableCell>
-                      <span className="text-xs font-medium block text-slate-800">
-                        {b.preferredDate}
-                      </span>
-                      <span className="text-[11px] text-slate-400">{b.preferredTimeSlot}</span>
+                    <TableCell>{b.serviceCategory}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="block font-medium text-[#111827]">{b.preferredDate}</span>
+                      <span className="text-[11px] text-[#64748B]">{b.preferredTimeSlot}</span>
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -217,7 +227,9 @@ export default function BookingsManagementPage() {
                               ? 'warning'
                               : b.status === 'IN_PROGRESS'
                                 ? 'info'
-                                : 'default'
+                                : b.status === 'CANCELLED'
+                                  ? 'error'
+                                  : 'default'
                         }
                       >
                         {b.status}
@@ -225,7 +237,7 @@ export default function BookingsManagementPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => setSelectedBooking(b)}>
-                        <Eye className="w-3.5 h-3.5 mr-1" />
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                         Manage
                       </Button>
                     </TableCell>
@@ -237,96 +249,81 @@ export default function BookingsManagementPage() {
         </CardContent>
       </Card>
 
-      {/* ── DETAIL & STATUS MODAL ─────────────────────────── */}
       {selectedBooking && (
         <Modal
           isOpen={Boolean(selectedBooking)}
           onClose={() => setSelectedBooking(null)}
-          title={`Booking Details: ${selectedBooking.bookingCode}`}
-          description="Review appointment specifications and advance status"
+          title={`Booking ${selectedBooking.bookingCode}`}
+          description="Review appointment details and update workflow stage"
         >
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Customer
-                </span>
-                <span className="font-bold text-slate-800 text-sm block">
+                <dt className="text-[#64748B] text-[11px]">Customer</dt>
+                <dd className="font-bold text-[#0F172A] text-sm mt-0.5">
                   {selectedBooking.customerName}
-                </span>
-                <span className="text-slate-600 font-mono">{selectedBooking.customerPhone}</span>
+                </dd>
+                <dd className="text-[#64748B] font-mono">{selectedBooking.customerPhone}</dd>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Vehicle Details
-                </span>
-                <span className="font-bold text-slate-800 text-sm block">
+                <dt className="text-[#64748B] text-[11px]">Vehicle</dt>
+                <dd className="font-mono font-bold text-[#0F172A] text-sm mt-0.5">
                   {selectedBooking.registrationNumber}
-                </span>
-                <span className="text-slate-600">{selectedBooking.carModel}</span>
+                </dd>
+                <dd className="text-[#64748B]">{selectedBooking.carModel}</dd>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Service Category
-                </span>
-                <span className="font-semibold text-slate-800">
+                <dt className="text-[#64748B] text-[11px]">Service</dt>
+                <dd className="font-semibold text-[#111827] mt-0.5">
                   {selectedBooking.serviceCategory}
-                </span>
+                </dd>
               </div>
               <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                  Requested Date & Slot
-                </span>
-                <span className="font-semibold text-slate-800">
+                <dt className="text-[#64748B] text-[11px]">Slot</dt>
+                <dd className="font-semibold text-[#111827] mt-0.5">
                   {selectedBooking.preferredDate} ({selectedBooking.preferredTimeSlot})
-                </span>
+                </dd>
               </div>
-            </div>
+            </dl>
 
             <div>
-              <span className="text-slate-400 text-[10px] uppercase font-bold block mb-1">
-                Customer Notes / Symptoms
-              </span>
-              <p className="p-3 rounded-lg bg-slate-100 text-slate-700 italic">
-                &ldquo;{selectedBooking.notes}&rdquo;
+              <span className="text-[#64748B] font-semibold block mb-1">Reported Notes</span>
+              <p className="p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#111827]">
+                {selectedBooking.notes}
               </p>
             </div>
 
-            {/* Quick Status Changers */}
-            <div className="border-t border-slate-100 pt-4 space-y-2">
-              <span className="text-slate-700 font-bold block">Update Status:</span>
+            <div className="border-t border-[#E2E8F0] pt-4 space-y-2">
+              <span className="font-semibold text-[#0F172A] block">Update Booking Status</span>
               <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   variant={selectedBooking.status === 'CONFIRMED' ? 'primary' : 'outline'}
                   onClick={() => updateBookingStatus(selectedBooking.id, 'CONFIRMED')}
                 >
-                  Confirm Appointment
+                  Confirm
                 </Button>
                 <Button
                   size="sm"
                   variant={selectedBooking.status === 'IN_PROGRESS' ? 'primary' : 'outline'}
                   onClick={() => updateBookingStatus(selectedBooking.id, 'IN_PROGRESS')}
                 >
-                  Move to Bay (In Progress)
+                  Move to Bay
                 </Button>
                 <Button
                   size="sm"
                   variant={selectedBooking.status === 'COMPLETED' ? 'primary' : 'outline'}
                   onClick={() => updateBookingStatus(selectedBooking.id, 'COMPLETED')}
                 >
-                  Mark Completed
+                  Complete
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-red-600 hover:bg-red-50"
+                  className="text-red-700 hover:bg-red-50"
                   onClick={() => updateBookingStatus(selectedBooking.id, 'CANCELLED')}
                 >
-                  Cancel Booking
+                  Cancel
                 </Button>
               </div>
             </div>
@@ -334,18 +331,18 @@ export default function BookingsManagementPage() {
         </Modal>
       )}
 
-      {/* ── CREATE MANUAL BOOKING MODAL ───────────────────── */}
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Create Intake Booking"
-        description="Log a new walk-in or telephone service appointment"
+        title="New Intake Booking"
+        description="Register a walk-in or telephone service appointment"
       >
         <form onSubmit={handleCreateManualBooking} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Customer Name *</Label>
+              <Label htmlFor="bk-name">Customer Name *</Label>
               <Input
+                id="bk-name"
                 required
                 placeholder="e.g. S. Narayanan"
                 value={newBookingData.name}
@@ -353,34 +350,35 @@ export default function BookingsManagementPage() {
               />
             </div>
             <div>
-              <Label>Mobile Number *</Label>
+              <Label htmlFor="bk-phone">Mobile Number *</Label>
               <Input
+                id="bk-phone"
+                type="tel"
                 required
-                placeholder="e.g. 98110 00000"
+                placeholder="10-digit mobile"
                 value={newBookingData.phone}
                 onChange={(e) => setNewBookingData({ ...newBookingData, phone: e.target.value })}
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Registration Number *</Label>
+              <Label htmlFor="bk-reg">Registration Number *</Label>
               <Input
+                id="bk-reg"
                 required
-                placeholder="e.g. DL 03 CA 9012"
+                placeholder="e.g. UP 70 CA 9012"
                 value={newBookingData.regNo}
                 onChange={(e) =>
-                  setNewBookingData({
-                    ...newBookingData,
-                    regNo: e.target.value.toUpperCase(),
-                  })
+                  setNewBookingData({ ...newBookingData, regNo: e.target.value.toUpperCase() })
                 }
               />
             </div>
             <div>
-              <Label>Make & Model *</Label>
+              <Label htmlFor="bk-model">Make &amp; Model *</Label>
               <Input
+                id="bk-model"
                 required
                 placeholder="e.g. Maruti Swift ZXi"
                 value={newBookingData.carModel}
@@ -390,8 +388,9 @@ export default function BookingsManagementPage() {
           </div>
 
           <div>
-            <Label>Service Required</Label>
+            <Label htmlFor="bk-service">Service Package</Label>
             <Select
+              id="bk-service"
               value={newBookingData.service}
               onChange={(e) => setNewBookingData({ ...newBookingData, service: e.target.value })}
             >
@@ -403,10 +402,11 @@ export default function BookingsManagementPage() {
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Service Date</Label>
+              <Label htmlFor="bk-date">Service Date</Label>
               <Input
+                id="bk-date"
                 type="date"
                 required
                 value={newBookingData.date}
@@ -414,8 +414,9 @@ export default function BookingsManagementPage() {
               />
             </div>
             <div>
-              <Label>Time Slot</Label>
+              <Label htmlFor="bk-slot">Time Slot</Label>
               <Select
+                id="bk-slot"
                 value={newBookingData.slot}
                 onChange={(e) => setNewBookingData({ ...newBookingData, slot: e.target.value })}
               >
@@ -429,9 +430,10 @@ export default function BookingsManagementPage() {
           </div>
 
           <div>
-            <Label>Notes</Label>
+            <Label htmlFor="bk-notes">Intake Notes</Label>
             <Textarea
-              placeholder="Intake diagnosis notes..."
+              id="bk-notes"
+              placeholder="Customer complaints or inspection notes..."
               rows={2}
               value={newBookingData.notes}
               onChange={(e) => setNewBookingData({ ...newBookingData, notes: e.target.value })}

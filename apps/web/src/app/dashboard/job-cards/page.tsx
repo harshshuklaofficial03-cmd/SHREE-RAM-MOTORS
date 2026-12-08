@@ -18,6 +18,7 @@ import {
   TableHead,
   TableCell,
 } from '@/components/ui/table';
+import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
 
 export default function JobCardsPage() {
   const [jobCards, setJobCards] = React.useState<MockJobCard[]>(INITIAL_JOB_CARDS);
@@ -34,7 +35,6 @@ export default function JobCardsPage() {
       j.carModel.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesStatus = statusFilter === 'ALL' || j.status === statusFilter;
-
     return matchesSearch && matchesStatus;
   });
 
@@ -55,7 +55,6 @@ export default function JobCardsPage() {
     return { partsTotal, laborTotal, subtotal, gst, grandTotal };
   };
 
-  // State for creating new Job Card
   const [newCardData, setNewCardData] = React.useState({
     regNo: '',
     carModel: '',
@@ -85,7 +84,7 @@ export default function JobCardsPage() {
       partsUsed: [],
       laborItems: [
         {
-          description: 'Comprehensive 40-Point Workshop Intake & Diagnostics',
+          description: '40-Point Workshop Intake & Diagnostics',
           hours: 1.0,
           amountPaise: 80000,
         },
@@ -99,59 +98,55 @@ export default function JobCardsPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* ── HEADER & ACTIONS ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#1B2A4A] tracking-tight">Workshop Job Cards</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Track active service jobs, parts requisition, mechanic labor, and quality verification.
-          </p>
+    <div className="space-y-5 animate-fade-in">
+      <DashboardPageHeader
+        title="Job Cards"
+        description="Digital repair orders, parts requisition, labor charges, and quality release."
+        actions={
+          <Button variant="accent" size="sm" onClick={() => setIsCreateModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Create Job Card
+          </Button>
+        }
+      />
+
+      <FilterBar>
+        <div className="sm:col-span-8 relative">
+          <Search
+            className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search job cards"
+            placeholder="Search by job card number, registration, car model, or customer..."
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-
-        <Button variant="accent" size="sm" onClick={() => setIsCreateModalOpen(true)}>
-          <Plus className="w-4 h-4 mr-1.5" />
-          Create Job Card
-        </Button>
-      </div>
-
-      {/* ── FILTERS & SEARCH ───────────────────────────────── */}
-      <Card className="p-4 border-slate-200">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-8 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-            <Input
-              placeholder="Search by job card number, registration, car model, or customer..."
-              className="pl-9 text-xs"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <div className="sm:col-span-4">
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-xs"
-            >
-              <option value="ALL">All Statuses ({jobCards.length})</option>
-              <option value="INSPECTION">Inspection</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="WAITING_PARTS">Waiting for Parts</option>
-              <option value="QUALITY_CHECK">Quality Check</option>
-              <option value="READY_FOR_DELIVERY">Ready for Delivery</option>
-              <option value="COMPLETED">Completed</option>
-            </Select>
-          </div>
+        <div className="sm:col-span-4">
+          <Select
+            aria-label="Filter job cards by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="ALL">All Statuses ({jobCards.length})</option>
+            <option value="INSPECTION">Inspection</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="WAITING_PARTS">Waiting Parts</option>
+            <option value="QUALITY_CHECK">Quality Check</option>
+            <option value="READY_FOR_DELIVERY">Ready for Delivery</option>
+            <option value="COMPLETED">Completed</option>
+          </Select>
         </div>
-      </Card>
+      </FilterBar>
 
-      {/* ── JOB CARDS TABLE ───────────────────────────────── */}
-      <Card className="border-slate-200">
+      <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
             <EmptyState
               title="No job cards found"
-              description="No active or past job cards matched your filter."
+              description="No active or completed job cards matched your filter."
               actionLabel="Clear Filters"
               onAction={() => {
                 setSearchQuery('');
@@ -162,11 +157,11 @@ export default function JobCardsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Card Number</TableHead>
-                  <TableHead>Vehicle & Owner</TableHead>
-                  <TableHead>Bay Assigned</TableHead>
+                  <TableHead>Card No.</TableHead>
+                  <TableHead>Vehicle &amp; Owner</TableHead>
+                  <TableHead>Bay</TableHead>
                   <TableHead>Odometer In</TableHead>
-                  <TableHead>Current Total</TableHead>
+                  <TableHead>Estimate Total</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -176,27 +171,25 @@ export default function JobCardsPage() {
                   const totals = calculateJobTotal(j);
                   return (
                     <TableRow key={j.id}>
-                      <TableCell className="font-mono font-bold text-xs text-[#1B2A4A]">
+                      <TableCell className="font-mono font-bold text-[#0F172A] whitespace-nowrap">
                         {j.cardNumber}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900">
-                            {j.registrationNumber}
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-normal">
+                        <span className="font-mono font-semibold text-[#0F172A] block">
+                          {j.registrationNumber}{' '}
+                          <span className="font-sans font-normal text-[#64748B]">
                             ({j.carModel})
                           </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 block">
-                          {j.customerName} • {j.customerPhone}
+                        </span>
+                        <span className="text-[11px] text-[#64748B]">
+                          {j.customerName} · {j.customerPhone}
                         </span>
                       </TableCell>
-                      <TableCell className="text-xs text-slate-700">{j.bayNumber}</TableCell>
-                      <TableCell className="font-mono text-xs text-slate-700">
+                      <TableCell>{j.bayNumber}</TableCell>
+                      <TableCell className="font-mono tabular-nums whitespace-nowrap">
                         {j.odometerIn.toLocaleString('en-IN')} km
                       </TableCell>
-                      <TableCell className="font-bold text-xs text-[#1B2A4A]">
+                      <TableCell className="font-mono font-bold text-[#0F172A] tabular-nums whitespace-nowrap">
                         {formatPaise(totals.grandTotal)}
                       </TableCell>
                       <TableCell>
@@ -211,12 +204,12 @@ export default function JobCardsPage() {
                                   : 'warning'
                           }
                         >
-                          {j.status.replace('_', ' ')}
+                          {j.status.replace(/_/g, ' ')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
                         <Button variant="outline" size="sm" onClick={() => setSelectedCard(j)}>
-                          Inspect Card
+                          Inspect
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -228,101 +221,89 @@ export default function JobCardsPage() {
         </CardContent>
       </Card>
 
-      {/* ── JOB CARD INSPECTION MODAL ─────────────────────── */}
       {selectedCard && (
         <Modal
           isOpen={Boolean(selectedCard)}
           onClose={() => setSelectedCard(null)}
           title={`Job Card: ${selectedCard.cardNumber}`}
-          description={`${selectedCard.registrationNumber} • ${selectedCard.carModel}`}
+          description={`${selectedCard.registrationNumber} · ${selectedCard.carModel}`}
           maxWidth="2xl"
         >
           {(() => {
             const totals = calculateJobTotal(selectedCard);
             return (
               <div className="space-y-5 text-xs">
-                {/* Meta details */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                      Customer
-                    </span>
-                    <span className="font-bold text-slate-800">{selectedCard.customerName}</span>
+                    <dt className="text-[#64748B]">Customer</dt>
+                    <dd className="font-bold text-[#0F172A] mt-0.5">{selectedCard.customerName}</dd>
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                      Bay
-                    </span>
-                    <span className="font-medium text-slate-700">{selectedCard.bayNumber}</span>
+                    <dt className="text-[#64748B]">Bay</dt>
+                    <dd className="font-medium text-[#111827] mt-0.5">{selectedCard.bayNumber}</dd>
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                      Odometer In
-                    </span>
-                    <span className="font-mono font-bold text-slate-800">
+                    <dt className="text-[#64748B]">Odometer In</dt>
+                    <dd className="font-mono font-bold text-[#0F172A] tabular-nums mt-0.5">
                       {selectedCard.odometerIn.toLocaleString('en-IN')} km
-                    </span>
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">
-                      Supervisor
-                    </span>
-                    <span className="font-medium text-slate-700">
+                    <dt className="text-[#64748B]">Supervisor</dt>
+                    <dd className="font-medium text-[#111827] mt-0.5">
                       {selectedCard.supervisorName}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-md border border-[#E2E8F0]">
+                    <span className="text-[11px] font-semibold text-[#64748B] block mb-1">
+                      Reported Complaints
                     </span>
+                    <p className="text-[#111827]">{selectedCard.complaintNotes}</p>
+                  </div>
+                  <div className="p-3 rounded-md border border-[#E2E8F0]">
+                    <span className="text-[11px] font-semibold text-[#64748B] block mb-1">
+                      Supervisor Diagnosis
+                    </span>
+                    <p className="text-[#111827]">{selectedCard.diagnosisNotes}</p>
                   </div>
                 </div>
 
-                {/* Complaint and Diagnosis */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                      Reported Symptoms / Complaints
-                    </span>
-                    <p className="text-slate-700">{selectedCard.complaintNotes}</p>
-                  </div>
-                  <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                      Supervisor Diagnosis Notes
-                    </span>
-                    <p className="text-slate-700">{selectedCard.diagnosisNotes}</p>
-                  </div>
-                </div>
-
-                {/* Parts Requisitioned */}
                 <div>
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-[#E8701A]" />
-                    Parts Requisitioned ({selectedCard.partsUsed.length})
-                  </h4>
+                  <h3 className="font-semibold text-[#0F172A] mb-2 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                    Parts Issued ({selectedCard.partsUsed.length})
+                  </h3>
                   {selectedCard.partsUsed.length === 0 ? (
-                    <p className="text-slate-400 italic text-[11px] p-2 bg-slate-50 rounded">
-                      No parts added yet.
+                    <p className="text-[#64748B] p-3 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
+                      No parts issued yet.
                     </p>
                   ) : (
-                    <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="border border-[#E2E8F0] rounded-md overflow-hidden">
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Part Name</TableHead>
-                            <TableHead>Part No.</TableHead>
+                            <TableHead>Part</TableHead>
+                            <TableHead>SKU</TableHead>
                             <TableHead>Qty</TableHead>
-                            <TableHead className="text-right">Unit Price</TableHead>
+                            <TableHead className="text-right">Unit</TableHead>
                             <TableHead className="text-right">Subtotal</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {selectedCard.partsUsed.map((p, idx) => (
                             <TableRow key={idx}>
-                              <TableCell className="font-semibold">{p.name}</TableCell>
-                              <TableCell className="font-mono text-[11px]">
+                              <TableCell className="font-medium">{p.name}</TableCell>
+                              <TableCell className="font-mono text-[#64748B]">
                                 {p.partNumber}
                               </TableCell>
-                              <TableCell>{p.quantity}</TableCell>
-                              <TableCell className="text-right font-mono">
+                              <TableCell className="tabular-nums">{p.quantity}</TableCell>
+                              <TableCell className="text-right font-mono tabular-nums">
                                 {formatPaise(p.unitPricePaise)}
                               </TableCell>
-                              <TableCell className="text-right font-mono font-bold">
+                              <TableCell className="text-right font-mono font-bold tabular-nums">
                                 {formatPaise(p.unitPricePaise * p.quantity)}
                               </TableCell>
                             </TableRow>
@@ -333,17 +314,16 @@ export default function JobCardsPage() {
                   )}
                 </div>
 
-                {/* Labor Line Items */}
                 <div>
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                    <Wrench className="w-4 h-4 text-[#E8701A]" />
-                    Labor & Workshop Operations ({selectedCard.laborItems.length})
-                  </h4>
-                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <h3 className="font-semibold text-[#0F172A] mb-2 flex items-center gap-1.5">
+                    <Wrench className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                    Labor Operations ({selectedCard.laborItems.length})
+                  </h3>
+                  <div className="border border-[#E2E8F0] rounded-md overflow-hidden">
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Labor Description</TableHead>
+                          <TableHead>Operation</TableHead>
                           <TableHead>Hours</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
                         </TableRow>
@@ -352,8 +332,8 @@ export default function JobCardsPage() {
                         {selectedCard.laborItems.map((l, idx) => (
                           <TableRow key={idx}>
                             <TableCell className="font-medium">{l.description}</TableCell>
-                            <TableCell>{l.hours} hr</TableCell>
-                            <TableCell className="text-right font-mono font-bold">
+                            <TableCell className="tabular-nums">{l.hours} hr</TableCell>
+                            <TableCell className="text-right font-mono font-bold tabular-nums">
                               {formatPaise(l.amountPaise)}
                             </TableCell>
                           </TableRow>
@@ -363,71 +343,48 @@ export default function JobCardsPage() {
                   </div>
                 </div>
 
-                {/* Totals & GST Summary */}
-                <div className="p-4 rounded-xl bg-slate-900 text-white space-y-2">
-                  <div className="flex justify-between text-slate-400">
-                    <span>Parts Total:</span>
-                    <span className="font-mono text-slate-200">
-                      {formatPaise(totals.partsTotal)}
-                    </span>
+                <div className="p-4 rounded-md bg-[#0F172A] text-white space-y-1.5">
+                  <div className="flex justify-between text-[#94A3B8]">
+                    <span>Parts</span>
+                    <span className="font-mono tabular-nums">{formatPaise(totals.partsTotal)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>Labor Charges:</span>
-                    <span className="font-mono text-slate-200">
-                      {formatPaise(totals.laborTotal)}
-                    </span>
+                  <div className="flex justify-between text-[#94A3B8]">
+                    <span>Labor</span>
+                    <span className="font-mono tabular-nums">{formatPaise(totals.laborTotal)}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>GST (18% — CGST 9% + SGST 9%):</span>
-                    <span className="font-mono text-slate-200">{formatPaise(totals.gst)}</span>
+                  <div className="flex justify-between text-[#94A3B8]">
+                    <span>GST (18%)</span>
+                    <span className="font-mono tabular-nums">{formatPaise(totals.gst)}</span>
                   </div>
-                  <div className="flex justify-between text-sm font-bold border-t border-slate-800 pt-2 text-white">
-                    <span>Total Estimate:</span>
-                    <span className="font-mono text-emerald-400 text-base">
+                  <div className="flex justify-between text-sm font-bold border-t border-[#1E293B] pt-2">
+                    <span>Estimated Total</span>
+                    <span className="font-mono text-emerald-400 tabular-nums">
                       {formatPaise(totals.grandTotal)}
                     </span>
                   </div>
                 </div>
 
-                {/* Status Advancement Stepper */}
-                <div className="border-t border-slate-100 pt-3 space-y-2">
-                  <span className="text-slate-800 font-bold block">Advance Job Card Stage:</span>
+                <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
+                  <span className="font-semibold text-[#0F172A] block">Update Job Stage</span>
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant={selectedCard.status === 'IN_PROGRESS' ? 'primary' : 'outline'}
-                      onClick={() => advanceStatus(selectedCard.id, 'IN_PROGRESS')}
-                    >
-                      In Progress (Bay Active)
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={selectedCard.status === 'WAITING_PARTS' ? 'primary' : 'outline'}
-                      onClick={() => advanceStatus(selectedCard.id, 'WAITING_PARTS')}
-                    >
-                      Waiting for Parts
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={selectedCard.status === 'QUALITY_CHECK' ? 'primary' : 'outline'}
-                      onClick={() => advanceStatus(selectedCard.id, 'QUALITY_CHECK')}
-                    >
-                      Quality Inspection
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={selectedCard.status === 'READY_FOR_DELIVERY' ? 'primary' : 'outline'}
-                      onClick={() => advanceStatus(selectedCard.id, 'READY_FOR_DELIVERY')}
-                    >
-                      Ready for Delivery
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={selectedCard.status === 'COMPLETED' ? 'accent' : 'outline'}
-                      onClick={() => advanceStatus(selectedCard.id, 'COMPLETED')}
-                    >
-                      Handover Complete
-                    </Button>
+                    {(
+                      [
+                        ['IN_PROGRESS', 'In Progress'],
+                        ['WAITING_PARTS', 'Waiting Parts'],
+                        ['QUALITY_CHECK', 'Quality Check'],
+                        ['READY_FOR_DELIVERY', 'Ready for Delivery'],
+                        ['COMPLETED', 'Completed'],
+                      ] as const
+                    ).map(([statusKey, label]) => (
+                      <Button
+                        key={statusKey}
+                        size="sm"
+                        variant={selectedCard.status === statusKey ? 'primary' : 'outline'}
+                        onClick={() => advanceStatus(selectedCard.id, statusKey)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -436,32 +393,30 @@ export default function JobCardsPage() {
         </Modal>
       )}
 
-      {/* ── CREATE JOB CARD MODAL ─────────────────────────── */}
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Open New Job Card"
-        description="Initiate repair intake and assign workshop service bay"
+        description="Log vehicle intake and assign workshop bay"
       >
         <form onSubmit={handleCreateJobCard} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Vehicle Registration Plate *</Label>
+              <Label htmlFor="jc-reg">Registration Plate *</Label>
               <Input
+                id="jc-reg"
                 required
-                placeholder="e.g. DL 08 CA 3942"
+                placeholder="e.g. UP 70 AB 3942"
                 value={newCardData.regNo}
                 onChange={(e) =>
-                  setNewCardData({
-                    ...newCardData,
-                    regNo: e.target.value.toUpperCase(),
-                  })
+                  setNewCardData({ ...newCardData, regNo: e.target.value.toUpperCase() })
                 }
               />
             </div>
             <div>
-              <Label>Make & Model *</Label>
+              <Label htmlFor="jc-model">Make &amp; Model *</Label>
               <Input
+                id="jc-model"
                 required
                 placeholder="e.g. Hyundai Creta 1.5"
                 value={newCardData.carModel}
@@ -470,31 +425,37 @@ export default function JobCardsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Customer Name *</Label>
+              <Label htmlFor="jc-cust">Customer Name *</Label>
               <Input
+                id="jc-cust"
                 required
-                placeholder="Owner name"
                 value={newCardData.customerName}
-                onChange={(e) => setNewCardData({ ...newCardData, customerName: e.target.value })}
+                onChange={(e) =>
+                  setNewCardData({ ...newCardData, customerName: e.target.value })
+                }
               />
             </div>
             <div>
-              <Label>Customer Phone *</Label>
+              <Label htmlFor="jc-phone">Customer Phone *</Label>
               <Input
+                id="jc-phone"
+                type="tel"
                 required
-                placeholder="Phone number"
                 value={newCardData.customerPhone}
-                onChange={(e) => setNewCardData({ ...newCardData, customerPhone: e.target.value })}
+                onChange={(e) =>
+                  setNewCardData({ ...newCardData, customerPhone: e.target.value })
+                }
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label>Odometer at Intake (km) *</Label>
+              <Label htmlFor="jc-odo">Odometer In (km) *</Label>
               <Input
+                id="jc-odo"
                 type="number"
                 required
                 value={newCardData.odometerIn}
@@ -504,24 +465,25 @@ export default function JobCardsPage() {
               />
             </div>
             <div>
-              <Label>Service Bay</Label>
+              <Label htmlFor="jc-bay">Service Bay</Label>
               <Select
+                id="jc-bay"
                 value={newCardData.bay}
                 onChange={(e) => setNewCardData({ ...newCardData, bay: e.target.value })}
               >
                 <option value="Bay 1 (Mechanical Lift)">Bay 1 (Mechanical Lift)</option>
                 <option value="Bay 2 (Electrical / Diag)">Bay 2 (Electrical / Diag)</option>
                 <option value="Bay 3 (Express Quick Service)">Bay 3 (Express Quick Service)</option>
-                <option value="Bay 4 (Quality & Detailing)">Bay 4 (Quality & Detailing)</option>
+                <option value="Bay 4 (Quality & Detailing)">Bay 4 (Quality &amp; Detailing)</option>
               </Select>
             </div>
           </div>
 
           <div>
-            <Label>Customer Complaints & Stated Problems *</Label>
+            <Label htmlFor="jc-comp">Reported Complaints *</Label>
             <Textarea
+              id="jc-comp"
               required
-              placeholder="e.g. Squeaking brakes, engine lag..."
               rows={2}
               value={newCardData.complaints}
               onChange={(e) => setNewCardData({ ...newCardData, complaints: e.target.value })}

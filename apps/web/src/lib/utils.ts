@@ -19,6 +19,13 @@ export function formatPaise(paise: number): string {
 }
 
 /**
+ * Escape special regex characters in user-supplied search strings before building MongoDB $regex filters.
+ */
+export function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
  * Format date string into human readable Indian date
  */
 export function formatDate(dateString: string): string {
