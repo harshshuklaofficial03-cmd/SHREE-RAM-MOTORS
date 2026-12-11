@@ -8,3 +8,6 @@ export * from './estimate.model';
 export * from './invoice.model';
 export * from './payment.model';
 export * from './expense.model';
+export * from './settings.model';
+export * from './audit-log.model';
+export * from './mechanic.model';

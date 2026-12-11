@@ -1,34 +1,16 @@
 import crypto from 'crypto';
-import { UserRole } from '@/lib/db/models/user.model';
+import { getSessionSecret, type SessionPayload } from './edge-token';
 
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  role: UserRole;
-  fullName: string;
-  exp: number; // UNIX timestamp (seconds)
-}
-
-function getSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('AUTH_SECRET environment variable must be set in production');
-    }
-    // Development fallback
-    return 'shree_ram_motors_dev_insecure_auth_secret_minimum_32_chars';
-  }
-  return secret;
-}
+export type { SessionPayload } from './edge-token';
 
 /**
- * Sign session payload into a tamper-proof base64 HMAC token.
+ * Sign session payload into a tamper-proof base64url HMAC-SHA256 token.
  */
 export function signSessionToken(
   payload: Omit<SessionPayload, 'exp'>,
   expiresInSeconds = 7 * 24 * 60 * 60, // 7 days default
 ): string {
-  const secret = getSecret();
+  const secret = getSessionSecret();
   const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
   const fullPayload: SessionPayload = { ...payload, exp };
 
@@ -39,7 +21,7 @@ export function signSessionToken(
 }
 
 /**
- * Verify HMAC token and return decoded SessionPayload if valid and unexpired.
+ * Verify HMAC token synchronously in Node.js routes and return decoded SessionPayload.
  */
 export function verifySessionToken(token: string): SessionPayload | null {
   try {
@@ -49,24 +31,32 @@ export function verifySessionToken(token: string): SessionPayload | null {
     const [dataBase64, signature] = parts;
     if (!dataBase64 || !signature) return null;
 
-    const secret = getSecret();
+    const secret = getSessionSecret();
     const expectedSignature = crypto
       .createHmac('sha256', secret)
       .update(dataBase64)
       .digest('base64url');
 
-    // Constant-time signature comparison
     const sigA = Buffer.from(signature);
     const sigB = Buffer.from(expectedSignature);
     if (sigA.length !== sigB.length || !crypto.timingSafeEqual(sigA, sigB)) {
       return null;
     }
 
-    const payload: SessionPayload = JSON.parse(Buffer.from(dataBase64, 'base64url').toString('utf-8'));
+    const payload = JSON.parse(
+      Buffer.from(dataBase64, 'base64url').toString('utf-8'),
+    ) as SessionPayload;
 
-    // Check expiration
+    if (
+      !payload.userId ||
+      !payload.role ||
+      (payload.role !== 'OWNER' && payload.role !== 'SUPERVISOR')
+    ) {
+      return null;
+    }
+
     const now = Math.floor(Date.now() / 1000);
-    if (payload.exp && payload.exp < now) {
+    if (!payload.exp || payload.exp < now) {
       return null;
     }
 

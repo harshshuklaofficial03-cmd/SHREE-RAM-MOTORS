@@ -11,8 +11,10 @@ export type JobCardStatus =
 
 export interface IJobCardItem {
   inventoryItemId?: mongoose.Types.ObjectId;
+  partNumber?: string;
   description: string;
   quantity: number;
+  hours?: number;
   unitPricePaise: number;
   isLabor: boolean;
 }
@@ -20,16 +22,26 @@ export interface IJobCardItem {
 export interface IJobCard {
   jobCardNumber: string;
   bookingId?: mongoose.Types.ObjectId;
-  vehicleId: mongoose.Types.ObjectId;
-  customerId: mongoose.Types.ObjectId;
-  assignedSupervisorId: mongoose.Types.ObjectId;
+  vehicleId?: mongoose.Types.ObjectId;
+  customerId?: mongoose.Types.ObjectId;
+  registrationNumber?: string;
+  carModel?: string;
+  customerName?: string;
+  customerPhone?: string;
+  assignedSupervisorId?: mongoose.Types.ObjectId;
+  supervisorName?: string;
+  assignedMechanicName?: string;
+  bayNumber?: string;
   status: JobCardStatus;
+  complaintNotes?: string;
   diagnosisNotes?: string;
   workPerformed?: string;
+  estimateStatus?: 'none' | 'sent' | 'approved' | 'rejected';
   items: IJobCardItem[];
   odometerIn?: number;
   odometerOut?: number;
   estimatedCompletion?: Date;
+  estimatedCompletionLabel?: string;
   actualCompletion?: Date;
   createdAt?: Date;
   updatedAt?: Date;
@@ -42,6 +54,11 @@ const JobCardItemSchema = new Schema<IJobCardItem>(
       ref: 'InventoryItem',
       default: null,
     },
+    partNumber: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     description: {
       type: String,
       required: true,
@@ -52,6 +69,11 @@ const JobCardItemSchema = new Schema<IJobCardItem>(
       required: true,
       min: 1,
       default: 1,
+    },
+    hours: {
+      type: Number,
+      min: 0,
+      default: null,
     },
     unitPricePaise: {
       type: Number,
@@ -84,20 +106,57 @@ const JobCardSchema = new Schema<IJobCard>(
     vehicleId: {
       type: Schema.Types.ObjectId,
       ref: 'Vehicle',
-      required: true,
+      default: null,
       index: true,
     },
     customerId: {
       type: Schema.Types.ObjectId,
       ref: 'Customer',
-      required: true,
+      default: null,
       index: true,
+    },
+    registrationNumber: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      index: true,
+      default: null,
+    },
+    carModel: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    customerName: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    customerPhone: {
+      type: String,
+      trim: true,
+      default: null,
     },
     assignedSupervisorId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      default: null,
       index: true,
+    },
+    supervisorName: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    assignedMechanicName: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    bayNumber: {
+      type: String,
+      trim: true,
+      default: null,
     },
     status: {
       type: String,
@@ -113,6 +172,10 @@ const JobCardSchema = new Schema<IJobCard>(
       default: 'created',
       index: true,
     },
+    complaintNotes: {
+      type: String,
+      default: null,
+    },
     diagnosisNotes: {
       type: String,
       default: null,
@@ -120,6 +183,12 @@ const JobCardSchema = new Schema<IJobCard>(
     workPerformed: {
       type: String,
       default: null,
+    },
+    estimateStatus: {
+      type: String,
+      enum: ['none', 'sent', 'approved', 'rejected'],
+      default: 'none',
+      index: true,
     },
     items: [JobCardItemSchema],
     odometerIn: {
@@ -132,6 +201,11 @@ const JobCardSchema = new Schema<IJobCard>(
     },
     estimatedCompletion: {
       type: Date,
+      default: null,
+    },
+    estimatedCompletionLabel: {
+      type: String,
+      trim: true,
       default: null,
     },
     actualCompletion: {

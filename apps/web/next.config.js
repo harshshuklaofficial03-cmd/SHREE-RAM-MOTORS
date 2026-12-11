@@ -7,10 +7,15 @@ const nextConfig = {
     '@srm/validation',
   ],
   images: {
+    formats: ['image/webp'],
     remotePatterns: [
       {
         protocol: 'https',
         hostname: 'images.unsplash.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'images.pexels.com',
       },
     ],
   },

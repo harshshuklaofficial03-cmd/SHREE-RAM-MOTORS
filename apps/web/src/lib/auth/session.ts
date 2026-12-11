@@ -1,9 +1,18 @@
 import { cookies } from 'next/headers';
-import { verifySessionToken, SessionPayload } from './token';
-import { UserRole } from '@/lib/db/models/user.model';
+import { redirect } from 'next/navigation';
 import { NextResponse } from 'next/server';
+import { verifySessionToken, SessionPayload } from './token';
+import { SESSION_COOKIE_NAME } from './edge-token';
+import {
+  UserRole,
+  Permission,
+  hasPermission,
+  getEffectivePermissions,
+} from './permissions';
+import { getLiveUserAuthState } from '@/lib/services/workshop-store';
 
-export const SESSION_COOKIE_NAME = 'srm_session';
+export { SESSION_COOKIE_NAME } from './edge-token';
+export type { SessionPayload } from './token';
 
 /**
  * Retrieve verified session payload from the request's HttpOnly cookie.
@@ -16,15 +25,33 @@ export async function getServerSession(): Promise<SessionPayload | null> {
     return null;
   }
 
-  return verifySessionToken(token);
+  const session = verifySessionToken(token);
+  if (!session) return null;
+
+  try {
+    const live = await getLiveUserAuthState(session.userId);
+    if (!live.found || !live.isActive) {
+      return null;
+    }
+    const effectiveRole = live.role ?? session.role;
+    return {
+      ...session,
+      role: effectiveRole,
+      permissions: getEffectivePermissions(effectiveRole, live.permissions),
+    };
+  } catch {
+    // Fail closed if DB verification fails or database is unconfigured
+    return null;
+  }
 }
 
 /**
- * Server-side guard to verify that the request has an active session with permitted roles.
+ * Server-side API guard to verify that the request has an active session with permitted roles and optional permission.
  * Client-provided roles are NEVER trusted.
  */
 export async function requireAuth(
   allowedRoles?: UserRole[],
+  requiredPermission?: Permission,
 ): Promise<{ session: SessionPayload } | { errorResponse: NextResponse }> {
   const session = await getServerSession();
 
@@ -52,7 +79,23 @@ export async function requireAuth(
           data: null,
           error: {
             code: 'FORBIDDEN',
-            message: `Access denied. Requires one of: ${allowedRoles.join(', ')}`,
+            message: `Access denied. Requires role: ${allowedRoles.join(', ')}`,
+          },
+        },
+        { status: 403 },
+      ),
+    };
+  }
+
+  if (requiredPermission && !hasPermission(session.role, requiredPermission, session.permissions)) {
+    return {
+      errorResponse: NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'FORBIDDEN',
+            message: `Access denied. Missing required permission: ${requiredPermission}`,
           },
         },
         { status: 403 },
@@ -61,4 +104,31 @@ export async function requireAuth(
   }
 
   return { session };
+}
+
+/**
+ * Server Component page guard for App Router pages under /dashboard.
+ */
+export async function requirePageAuth(options?: {
+  allowedRoles?: UserRole[];
+  requiredPermission?: Permission;
+}): Promise<SessionPayload> {
+  const session = await getServerSession();
+
+  if (!session) {
+    redirect('/dashboard/login');
+  }
+
+  if (options?.allowedRoles && !options.allowedRoles.includes(session.role)) {
+    redirect('/dashboard?denied=1');
+  }
+
+  if (
+    options?.requiredPermission &&
+    !hasPermission(session.role, options.requiredPermission, session.permissions)
+  ) {
+    redirect('/dashboard?denied=1');
+  }
+
+  return session;
 }

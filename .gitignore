@@ -50,6 +50,10 @@ supabase/.temp/
 # Coverage
 coverage/
 
+# Cloudflare / OpenNext build artifacts
+.wrangler/
+.open-next/
+
 # Misc
 *.log
 scratch/

@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireAuth } from '@/lib/auth/session';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { toApiErrorResponse } from '@/lib/db/mongodb';
+import {
+  consumeDashboardInventoryItem,
+  createDashboardInventoryItem,
+  listDashboardInventory,
+  updateDashboardInventoryItem,
+  WorkshopOperationError,
+} from '@/lib/services/workshop-data';
+
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.INVENTORY_AVAILABILITY_READ);
+  if ('errorResponse' in auth) return auth.errorResponse;
+
+  try {
+    const q = new URL(request.url).searchParams.get('q') || '';
+    const items = await listDashboardInventory(q, auth.session.role);
+    return NextResponse.json({
+      success: true,
+      data: { items, total: items.length },
+      error: null,
+    });
+  } catch (err: unknown) {
+    return toApiErrorResponse(err, 'Failed to load inventory');
+  }
+}
+
+/** Adding new inventory SKUs with purchase cost pricing is strictly Admin (OWNER) only */
+export async function POST(request: NextRequest) {
+  const auth = await requireAuth(['OWNER'], PERMISSIONS.INVENTORY_COST_READ);
+  if ('errorResponse' in auth) return auth.errorResponse;
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, data: null, error: { code: 'INVALID_JSON', message: 'Invalid JSON body' } },
+      { status: 400 },
+    );
+  }
+
+  const partNumber = typeof body.partNumber === 'string' ? body.partNumber.trim().toUpperCase() : '';
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim() : 'Filters';
+  const quantityInStock = Math.max(0, Math.floor(Number(body.quantityInStock) || 0));
+  const reorderLevel = Math.max(1, Math.floor(Number(body.reorderLevel) || 5));
+  const unitPricePaise = Math.max(0, Math.round(Number(body.unitPricePaise) || 0));
+  const costPricePaise = Math.max(0, Math.round(Number(body.costPricePaise) || 0));
+  const supplier = typeof body.supplier === 'string' ? body.supplier.trim() : 'Primary Vendor';
+  const shelfLocation = typeof body.shelfLocation === 'string' ? body.shelfLocation.trim() : 'Rack A-1';
+
+  if (!partNumber || !name || unitPricePaise <= 0) {
+    return NextResponse.json(
+      {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_FAILED', message: 'Part number, name, and selling price are required' },
+      },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const created = await createDashboardInventoryItem(
+      {
+        partNumber,
+        name,
+        category,
+        quantityInStock,
+        reorderLevel,
+        unitPricePaise,
+        costPricePaise,
+        supplier,
+        shelfLocation,
+      },
+      auth.session,
+    );
+    return NextResponse.json({ success: true, data: created, error: null }, { status: 201 });
+  } catch (err: unknown) {
+    if (err instanceof WorkshopOperationError) {
+      return NextResponse.json(
+        { success: false, data: null, error: { code: err.code, message: err.message } },
+        { status: err.status },
+      );
+    }
+    return toApiErrorResponse(err, 'Failed to create SKU');
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { success: false, data: null, error: { code: 'INVALID_JSON', message: 'Invalid JSON body' } },
+      { status: 400 },
+    );
+  }
+
+  const action = typeof body.action === 'string' ? body.action.toUpperCase() : 'CONSUME';
+  const id = typeof body.id === 'string' ? body.id : '';
+
+  try {
+    if (action === 'CONSUME') {
+      const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.INVENTORY_CONSUME);
+      if ('errorResponse' in auth) return auth.errorResponse;
+
+      const qty = Math.max(1, Math.floor(Number(body.quantity) || 1));
+      const jobCardNumber =
+        typeof body.jobCardNumber === 'string' && body.jobCardNumber.trim()
+          ? body.jobCardNumber.trim()
+          : 'Workshop Floor';
+
+      const updated = await consumeDashboardInventoryItem(
+        { id, quantity: qty, jobCardNumber },
+        auth.session,
+      );
+      return NextResponse.json({ success: true, data: updated, error: null });
+    }
+
+    const auth = await requireAuth(['OWNER'], PERMISSIONS.INVENTORY_COST_READ);
+    if ('errorResponse' in auth) return auth.errorResponse;
+
+    const updated = await updateDashboardInventoryItem(
+      {
+        id,
+        quantityInStock:
+          typeof body.quantityInStock === 'number' ? body.quantityInStock : undefined,
+        addStock: typeof body.addStock === 'number' ? body.addStock : undefined,
+        costPricePaise:
+          typeof body.costPricePaise === 'number' ? body.costPricePaise : undefined,
+        unitPricePaise:
+          typeof body.unitPricePaise === 'number' ? body.unitPricePaise : undefined,
+      },
+      auth.session,
+    );
+    return NextResponse.json({ success: true, data: updated, error: null });
+  } catch (err: unknown) {
+    if (err instanceof WorkshopOperationError) {
+      return NextResponse.json(
+        { success: false, data: null, error: { code: err.code, message: err.message } },
+        { status: err.status },
+      );
+    }
+    return toApiErrorResponse(err, 'Failed to update inventory');
+  }
+}

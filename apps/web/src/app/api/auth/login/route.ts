@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
-import { UserModel } from '@/lib/db/models/user.model';
-import { verifyPassword } from '@/lib/auth/password';
 import { signSessionToken } from '@/lib/auth/token';
 import { SESSION_COOKIE_NAME } from '@/lib/auth/session';
+import { authenticateStaffUser, recordAuditLog } from '@/lib/services/workshop-store';
+import { getRoleDisplayLabel } from '@/lib/auth/permissions';
+import { toApiErrorResponse } from '@/lib/db/mongodb';
+
+function isHttpsRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  if (forwardedProto) {
+    return forwardedProto.split(',')[0]?.trim() === 'https';
+  }
+  return request.nextUrl.protocol === 'https:';
+}
 
 export async function POST(request: NextRequest) {
   let body: Record<string, unknown>;
@@ -21,107 +29,82 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { email, password } = body;
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
 
-    if (
-      typeof email !== 'string' ||
-      typeof password !== 'string' ||
-      !email.trim() ||
-      !password
-    ) {
+    if (!email || !password) {
       return NextResponse.json(
         {
           success: false,
           data: null,
-          error: { code: 'INVALID_INPUT', message: 'Email and password are required' },
+          error: { code: 'VALIDATION_FAILED', message: 'Email and password are required' },
         },
         { status: 400 },
       );
     }
 
-    if (!isMongoConfigured()) {
+    const result = await authenticateStaffUser(email, password);
+    if (!result.user) {
+      const status = result.errorCode === 'ACCOUNT_DISABLED' ? 403 : 401;
       return NextResponse.json(
         {
           success: false,
           data: null,
           error: {
-            code: 'DB_PENDING',
-            message:
-              'MongoDB backend is not yet configured (MONGODB_URI missing). Running in demo mode on client.',
+            code: result.errorCode || 'INVALID_CREDENTIALS',
+            message: result.errorMessage || 'Invalid email or password',
           },
         },
-        { status: 503 },
+        { status },
       );
     }
 
-    await connectToDatabase();
-
-    const user = await UserModel.findOne({
-      email: email.trim().toLowerCase(),
-      isActive: true,
-    }).select('+passwordHash');
-
-    if (!user) {
-      return NextResponse.json(
-        {
-          success: false,
-          data: null,
-          error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
-        },
-        { status: 401 },
-      );
-    }
-
-    const isValid = await verifyPassword(password, user.passwordHash);
-    if (!isValid) {
-      return NextResponse.json(
-        {
-          success: false,
-          data: null,
-          error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
-        },
-        { status: 401 },
-      );
-    }
-
-    // Generate secure session token
+    const { user } = result;
     const token = signSessionToken({
-      userId: user._id.toString(),
+      userId: user.id,
       email: user.email,
       role: user.role,
       fullName: user.fullName,
+      permissions: user.permissions,
+    });
+
+    await recordAuditLog({
+      actor: {
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+      },
+      action: 'STAFF_LOGIN',
+      resourceType: 'Session',
+      summary: `${getRoleDisplayLabel(user.role)} signed in (${user.email}).`,
     });
 
     const response = NextResponse.json({
       success: true,
       data: {
-        userId: user._id.toString(),
-        email: user.email,
-        role: user.role,
-        fullName: user.fullName,
+        user: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          role: user.role,
+          roleLabel: getRoleDisplayLabel(user.role),
+          permissions: user.permissions,
+        },
       },
       error: null,
     });
 
-    // Set secure HttpOnly cookie
     response.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isHttpsRequest(request),
       sameSite: 'lax',
       path: '/',
-      maxAge: 7 * 24 * 60 * 60, // 7 days
+      maxAge: 7 * 24 * 60 * 60,
     });
 
     return response;
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Login failed';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Login failed');
   }
 }

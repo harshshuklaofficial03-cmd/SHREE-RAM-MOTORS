@@ -1,34 +1,27 @@
-'use client';
+import React from 'react';
+import { getServerSession } from '@/lib/auth/session';
+import { getEffectivePermissions } from '@/lib/auth/permissions';
+import { DashboardShell } from '@/components/layout/dashboard-shell';
+import type { AuthenticatedStaffUser } from '@/components/dashboard/role-context';
 
-import * as React from 'react';
-import { usePathname } from 'next/navigation';
-import { RoleProvider } from '@/components/dashboard/role-context';
-import { DashboardSidebar } from '@/components/layout/dashboard-sidebar';
-import { DashboardHeader } from '@/components/layout/dashboard-header';
+export const dynamic = 'force-dynamic';
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const isLoginPage = pathname === '/dashboard/login';
+export default async function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await getServerSession();
 
-  return (
-    <RoleProvider>
-      {isLoginPage ? (
-        <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center items-center">
-          {children}
-        </div>
-      ) : (
-        <div className="min-h-screen flex bg-[#F8FAFC] text-[#111827]">
-          <DashboardSidebar
-            mobileOpen={mobileMenuOpen}
-            onCloseMobile={() => setMobileMenuOpen(false)}
-          />
-          <div className="flex-1 flex flex-col min-w-0">
-            <DashboardHeader onToggleMobileMenu={() => setMobileMenuOpen(true)} />
-            <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">{children}</main>
-          </div>
-        </div>
-      )}
-    </RoleProvider>
-  );
+  const initialUser: AuthenticatedStaffUser | null = session
+    ? {
+        userId: session.userId,
+        email: session.email,
+        fullName: session.fullName,
+        role: session.role,
+        permissions: getEffectivePermissions(session.role, session.permissions),
+      }
+    : null;
+
+  return <DashboardShell initialUser={initialUser}>{children}</DashboardShell>;
 }

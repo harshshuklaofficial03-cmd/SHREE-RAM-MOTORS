@@ -1,6 +1,7 @@
 import mongoose, { Schema, Model } from 'mongoose';
+import type { UserRole } from '@/lib/auth/permissions';
 
-export type UserRole = 'OWNER' | 'SUPERVISOR';
+export type { UserRole };
 
 export interface IUser {
   fullName: string;
@@ -9,7 +10,10 @@ export interface IUser {
   role: UserRole;
   phone: string;
   isActive: boolean;
+  permissions?: string[];
   avatarUrl?: string;
+  lastLoginAt?: Date;
+  createdBy?: mongoose.Types.ObjectId;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -33,7 +37,7 @@ const UserSchema = new Schema<IUser>(
     passwordHash: {
       type: String,
       required: [true, 'Password hash is required'],
-      select: false, // Never return password hash in queries by default
+      select: false,
     },
     role: {
       type: String,
@@ -54,8 +58,21 @@ const UserSchema = new Schema<IUser>(
       default: true,
       index: true,
     },
+    permissions: {
+      type: [String],
+      default: [],
+    },
     avatarUrl: {
       type: String,
+      default: null,
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+    createdBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
       default: null,
     },
   },

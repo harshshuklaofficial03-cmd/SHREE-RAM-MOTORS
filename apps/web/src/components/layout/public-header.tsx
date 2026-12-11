@@ -3,30 +3,38 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Menu, X, MapPin, Clock, Phone, Globe, ArrowRight } from 'lucide-react';
 import { WORKSHOP_CONFIG } from '@/lib/config';
-import { Menu, X, MapPin, Clock, ArrowRight } from 'lucide-react';
+import { useLanguage } from '@/components/public/language-context';
 import { Button } from '@/components/ui/button';
-
-const NAV_LINKS = [
-  { href: '/services', label: 'Services' },
-  { href: '/track', label: 'Track Service' },
-  { href: '/gallery', label: 'Gallery' },
-  { href: '/about', label: 'About' },
-  { href: '/contact', label: 'Contact' },
-] as const;
 
 export function PublicHeader() {
   const pathname = usePathname();
+  const { lang, setLang, copy } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+
+  const navLinks = [
+    { href: '/', label: copy.nav.home, exact: true },
+    { href: '/services', label: copy.nav.services, exact: false },
+    { href: '/about', label: copy.nav.about, exact: false },
+    { href: '/gallery', label: copy.nav.gallery, exact: false },
+    { href: '/contact', label: copy.nav.contact, exact: false },
+    { href: '/track', label: copy.nav.track, exact: false },
+  ];
 
   React.useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  const hoursText =
+    lang === 'hi'
+      ? WORKSHOP_CONFIG.operatingHours.weekdaysHi
+      : WORKSHOP_CONFIG.operatingHours.weekdays;
+
   return (
     <header className="sticky top-0 z-40 w-full bg-white border-b border-[#E2E8F0]">
-      {/* Slim Utility Bar (Desktop) */}
-      <div className="hidden lg:block bg-[#0F172A] text-[#CBD5E1] text-xs border-b border-[#1E293B]">
+      {/* Slim Navy Utility Bar (Desktop) */}
+      <div className="hidden lg:block bg-[#10243A] text-[#E2E8F0] text-xs border-b border-[#1E3A5F]">
         <div className="max-w-7xl mx-auto px-6 h-9 flex items-center justify-between gap-6">
           <div className="flex items-center gap-6 truncate">
             <span className="inline-flex items-center gap-1.5 truncate">
@@ -35,64 +43,84 @@ export function PublicHeader() {
             </span>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <Clock className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
-              <span>{WORKSHOP_CONFIG.operatingHours.weekdays}</span>
+              <span>{hoursText}</span>
             </span>
           </div>
+
           <div className="flex items-center gap-5 shrink-0">
             {WORKSHOP_CONFIG.hasVerifiedPhone && (
               <a
                 href={`tel:${WORKSHOP_CONFIG.phone.replace(/\s+/g, '')}`}
-                className="font-medium text-white hover:text-[#EA580C] transition-colors"
+                className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FB923C] transition-colors"
               >
+                <Phone className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
                 {WORKSHOP_CONFIG.phone}
               </a>
             )}
-            <Link
-              href="/dashboard/login"
-              className="text-[#94A3B8] hover:text-white transition-colors font-medium"
+            <div
+              role="group"
+              aria-label="Language switcher"
+              className="inline-flex items-center rounded border border-[#2C4766] bg-[#0B192B] p-0.5 text-[11px]"
             >
-              Staff Login
-            </Link>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                aria-pressed={lang === 'en'}
+                className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
+                  lang === 'en' ? 'bg-[#EA580C] text-white' : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('hi')}
+                aria-pressed={lang === 'hi'}
+                className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
+                  lang === 'hi' ? 'bg-[#EA580C] text-white' : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Main Navigation Row */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-4">
-          {/* Brand Wordmark */}
-          <Link
-            href="/"
-            prefetch={true}
-            className="flex items-center gap-3 group shrink-0"
-          >
-            <span className="w-8 h-8 rounded bg-[#0F172A] text-white font-heading font-extrabold text-xs tracking-tight flex items-center justify-center border-b-2 border-[#EA580C]">
+        <div className="flex h-16 items-center justify-between gap-3">
+          {/* Shree Ram Motors Brand Mark */}
+          <Link href="/" prefetch={true} className="flex items-center gap-2.5 shrink-0">
+            <span className="w-9 h-9 rounded bg-[#10243A] text-white font-heading font-extrabold text-xs tracking-tight flex items-center justify-center border-b-2 border-[#EA580C]">
               SRM
             </span>
             <span className="flex flex-col leading-none">
-              <span className="font-heading text-base font-extrabold tracking-tight text-[#0F172A]">
-                Shree Ram Motors
+              <span className="font-heading text-base font-extrabold tracking-tight text-[#10243A]">
+                {copy.brandName}
               </span>
               <span className="text-[11px] font-medium text-[#64748B] mt-0.5">
-                Shantipuram · Prayagraj
+                {copy.brandLocationShort}
               </span>
             </span>
           </Link>
 
-          {/* Desktop Links */}
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
-            {NAV_LINKS.map((link) => {
-              const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`);
+          {/* Desktop Navigation */}
+          <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
+            {navLinks.map((link) => {
+              const isActive = link.exact
+                ? pathname === link.href
+                : pathname === link.href || pathname.startsWith(`${link.href}/`);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   prefetch={true}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors duration-150 ${
+                  className={`px-3 py-2 text-sm font-medium rounded-md transition-colors duration-150 whitespace-nowrap ${
                     isActive
-                      ? 'text-[#0F172A] bg-[#F1F5F9] font-semibold'
-                      : 'text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC]'
+                      ? 'text-[#10243A] bg-[#F1F5F9] font-semibold'
+                      : 'text-[#64748B] hover:text-[#1F2937] hover:bg-[#F5F6F8]'
                   }`}
                 >
                   {link.label}
@@ -101,26 +129,47 @@ export function PublicHeader() {
             })}
           </nav>
 
-          {/* Desktop Primary CTA */}
-          <div className="hidden md:flex items-center gap-2.5 shrink-0">
-            <Button href="/book" variant="accent" size="sm" className="min-h-[40px] px-4 text-xs">
-              Book a Service
+          {/* Desktop / Tablet Primary CTA */}
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+            <Button
+              href="/book"
+              variant="accent"
+              size="sm"
+              className="min-h-[42px] px-4 text-xs"
+            >
+              {copy.nav.book}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Button>
           </div>
 
-          {/* Mobile Controls */}
-          <div className="flex md:hidden items-center gap-2">
-            <Button href="/book" variant="accent" size="sm" className="min-h-[40px] px-3 text-xs">
-              Book
+          {/* Mobile & Tablet Controls */}
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
+              aria-label={lang === 'en' ? 'Switch language to Hindi' : 'Switch language to English'}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-md border border-[#E2E8F0] bg-[#F5F6F8] text-xs font-bold text-[#10243A] hover:bg-[#E2E8F0] transition-colors cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+              <span>{lang === 'en' ? 'हिन्दी' : 'EN'}</span>
+            </button>
+
+            <Button
+              href="/book"
+              variant="accent"
+              size="sm"
+              className="hidden sm:inline-flex min-h-[44px] px-3.5 text-xs"
+            >
+              {copy.nav.book}
             </Button>
+
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer"
+              aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#10243A] hover:bg-[#F5F6F8] transition-colors cursor-pointer"
             >
               {mobileMenuOpen ? (
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -136,21 +185,23 @@ export function PublicHeader() {
       {mobileMenuOpen && (
         <div
           id="mobile-nav-drawer"
-          className="md:hidden border-t border-[#E2E8F0] bg-white px-4 py-4 space-y-3 animate-fade-in"
+          className="lg:hidden border-t border-[#E2E8F0] bg-white px-4 py-4 space-y-3 animate-fade-in"
         >
           <nav aria-label="Mobile" className="flex flex-col gap-1">
-            {NAV_LINKS.map((link) => {
-              const isActive = pathname === link.href;
+            {navLinks.map((link) => {
+              const isActive = link.exact
+                ? pathname === link.href
+                : pathname === link.href || pathname.startsWith(`${link.href}/`);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
                   prefetch={true}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center min-h-[44px] px-3 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center min-h-[46px] px-3 rounded-md text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-[#F1F5F9] text-[#0F172A] font-semibold'
-                      : 'text-[#111827] hover:bg-[#F8FAFC]'
+                      ? 'bg-[#F1F5F9] text-[#10243A] font-semibold'
+                      : 'text-[#1F2937] hover:bg-[#F5F6F8]'
                   }`}
                 >
                   {link.label}
@@ -159,24 +210,20 @@ export function PublicHeader() {
             })}
           </nav>
 
-          <div className="pt-3 border-t border-[#E2E8F0] flex flex-col gap-2">
-            <Button href="/book" variant="accent" size="md" className="w-full justify-center">
-              Book a Service
+          <div className="pt-3 border-t border-[#E2E8F0] space-y-2.5">
+            <Button
+              href="/book"
+              variant="accent"
+              size="lg"
+              className="w-full justify-center min-h-[48px]"
+            >
+              {copy.nav.book}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
-            <Button
-              href="/dashboard/login"
-              variant="outline"
-              size="md"
-              className="w-full justify-center"
-            >
-              Staff Login
-            </Button>
-          </div>
-
-          <div className="pt-2 text-xs text-[#64748B] space-y-1">
-            <p className="font-medium text-[#111827]">{WORKSHOP_CONFIG.addressShort}</p>
-            <p>{WORKSHOP_CONFIG.operatingHours.weekdays}</p>
+            <div className="text-xs text-[#64748B] space-y-1 pt-1">
+              <p className="font-semibold text-[#1F2937]">{WORKSHOP_CONFIG.addressShort}</p>
+              <p>{hoursText}</p>
+            </div>
           </div>
         </div>
       )}

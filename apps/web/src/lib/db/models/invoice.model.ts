@@ -1,6 +1,7 @@
 import mongoose, { Schema, Model } from 'mongoose';
 
 export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'overdue' | 'cancelled';
+export type DiscountApprovalStatus = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface IInvoiceItem {
   description: string;
@@ -11,13 +12,23 @@ export interface IInvoiceItem {
 
 export interface IInvoice {
   invoiceNumber: string;
-  jobCardId: mongoose.Types.ObjectId;
-  customerId: mongoose.Types.ObjectId;
-  vehicleId: mongoose.Types.ObjectId;
+  jobCardId?: mongoose.Types.ObjectId;
+  jobCardNumber?: string;
+  customerId?: mongoose.Types.ObjectId;
+  customerName?: string;
+  customerPhone?: string;
+  vehicleId?: mongoose.Types.ObjectId;
+  registrationNumber?: string;
+  carModel?: string;
+  issueDate?: string;
   items: IInvoiceItem[];
   subtotalPaise: number;
   taxAmountPaise: number;
   discountAmountPaise: number;
+  discountApprovalStatus?: DiscountApprovalStatus;
+  requestedDiscountPaise?: number;
+  discountRequestedBy?: string;
+  discountApprovedBy?: string;
   totalAmountPaise: number;
   paidAmountPaise: number;
   status: InvoiceStatus;
@@ -49,20 +60,53 @@ const InvoiceSchema = new Schema<IInvoice>(
     jobCardId: {
       type: Schema.Types.ObjectId,
       ref: 'JobCard',
-      required: true,
+      default: null,
+      index: true,
+    },
+    jobCardNumber: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: null,
       index: true,
     },
     customerId: {
       type: Schema.Types.ObjectId,
       ref: 'Customer',
-      required: true,
+      default: null,
       index: true,
+    },
+    customerName: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    customerPhone: {
+      type: String,
+      trim: true,
+      default: null,
     },
     vehicleId: {
       type: Schema.Types.ObjectId,
       ref: 'Vehicle',
-      required: true,
+      default: null,
       index: true,
+    },
+    registrationNumber: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: null,
+      index: true,
+    },
+    carModel: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    issueDate: {
+      type: String,
+      default: null,
     },
     items: [InvoiceItemSchema],
     subtotalPaise: {
@@ -81,6 +125,24 @@ const InvoiceSchema = new Schema<IInvoice>(
       required: true,
       min: 0,
       default: 0,
+    },
+    discountApprovalStatus: {
+      type: String,
+      enum: ['none', 'pending', 'approved', 'rejected'],
+      default: 'none',
+    },
+    requestedDiscountPaise: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+    discountRequestedBy: {
+      type: String,
+      default: null,
+    },
+    discountApprovedBy: {
+      type: String,
+      default: null,
     },
     totalAmountPaise: {
       type: Number,

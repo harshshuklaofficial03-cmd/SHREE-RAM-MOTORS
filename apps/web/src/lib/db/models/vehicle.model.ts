@@ -12,6 +12,7 @@ export interface IVehicle {
   vin?: string;
   color?: string;
   odometerKm?: number;
+  lastServiceDate?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -67,6 +68,10 @@ const VehicleSchema = new Schema<IVehicle>(
     odometerKm: {
       type: Number,
       min: 0,
+      default: null,
+    },
+    lastServiceDate: {
+      type: Date,
       default: null,
     },
   },

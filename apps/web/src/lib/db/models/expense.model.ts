@@ -2,22 +2,25 @@ import mongoose, { Schema, Model } from 'mongoose';
 
 export type ExpenseCategory =
   | 'parts'
+  | 'supplier_payment'
+  | 'salaries'
   | 'tools'
   | 'utilities'
   | 'rent'
-  | 'salaries'
   | 'consumables'
   | 'other';
 
 export interface IExpense {
   expenseNumber: string;
   category: ExpenseCategory;
+  categoryLabel?: string;
   title: string;
   amountPaise: number;
   date: Date;
   vendor?: string;
   paymentMethod: string;
   recordedBy?: mongoose.Types.ObjectId;
+  recordedByName?: string;
   notes?: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -34,9 +37,23 @@ const ExpenseSchema = new Schema<IExpense>(
     },
     category: {
       type: String,
-      enum: ['parts', 'tools', 'utilities', 'rent', 'salaries', 'consumables', 'other'],
+      enum: [
+        'parts',
+        'supplier_payment',
+        'salaries',
+        'tools',
+        'utilities',
+        'rent',
+        'consumables',
+        'other',
+      ],
       required: true,
       index: true,
+    },
+    categoryLabel: {
+      type: String,
+      trim: true,
+      default: null,
     },
     title: {
       type: String,
@@ -67,6 +84,11 @@ const ExpenseSchema = new Schema<IExpense>(
     recordedBy: {
       type: Schema.Types.ObjectId,
       ref: 'User',
+      default: null,
+    },
+    recordedByName: {
+      type: String,
+      trim: true,
       default: null,
     },
     notes: {

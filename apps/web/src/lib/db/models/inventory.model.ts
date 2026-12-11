@@ -13,6 +13,7 @@ export interface IInventoryItem {
   reorderLevel: number;
   stockLevel: StockLevel;
   supplier?: string;
+  shelfLocation?: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -74,6 +75,11 @@ const InventoryItemSchema = new Schema<IInventoryItem>(
       type: String,
       trim: true,
       default: null,
+    },
+    shelfLocation: {
+      type: String,
+      trim: true,
+      default: 'Rack A-1',
     },
   },
   {

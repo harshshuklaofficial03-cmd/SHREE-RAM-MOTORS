@@ -4,80 +4,57 @@
 **Core Constraints:**
 - Strictly **website-only** (`apps/web`). No Android, iOS, React Native, or separate mobile apps.
 - **MongoDB** is the sole primary database (no Supabase or PostgreSQL).
-- **No separate mechanic login** — mechanics are managed internally as staff records/assignments by the Supervisor.
-- Preserve working features; execute in incremental, verified phases with documentation updated at every phase.
+- **No separate mechanic login** — mechanics are managed internally as non-login technician profiles by the Manager/Supervisor.
+- **Two Staff Roles:** **Admin (`OWNER`)** = Business Owner (full business, financial, settings, and operational control) and **Manager (`SUPERVISOR`)** = Daily Workshop Operations (strictly restricted from confidential profitability, inventory cost/margins, supplier payments, staff salaries, tax settings, user management, and sensitive business settings; discounts capped by Owner-configured limits).
 
 ---
 
-## Phase 1: Audit, Checkpoint & Critical Baseline Stabilization (Current)
-- [x] Inspect complete repository, dependencies, routes, APIs, DB models, and auth.
+## Phase 1: Audit, Checkpoint & Critical Baseline Stabilization (Completed)
+- [x] Inspect repository, routes, APIs, DB models, and auth.
 - [x] Create safe Git checkpoint (`checkpoint-pre-phase-1` / `pre-phase-1-audit`).
-- [x] Fix critical baseline bugs (Prayagraj address in `.env.local`, sticky header CSS, WhatsApp fallback & `isDemoMode` flag, API phone normalization, ObjectId validation, regex injection escaping, booking error handling).
-- [x] Produce `PROJECT_AUDIT.md`, `IMPLEMENTATION_PLAN.md`, and `IMPLEMENTATION_STATUS.md`.
-- [x] Verify lint, typecheck, production build, and live runtime routes.
+- [x] Fix critical baseline bugs (Prayagraj address, sticky header CSS, regex injection escaping, API phone normalization & `ObjectId` checks, booking error handling).
+- [x] Author `PROJECT_AUDIT.md`, `IMPLEMENTATION_PLAN.md`, and `IMPLEMENTATION_STATUS.md`.
 
-## Phase 2: Architecture Alignment, Auth Hardening & MongoDB Foundation
-**Goal:** Align types/validation/database, clean up out-of-scope scaffolds, and enforce real server-side authentication and RBAC.
-1. **Website-Only Monorepo Cleanup:**
-   - Update `README.md` and `docs/conventions.md` to reflect the strictly website-only Next.js + MongoDB architecture (remove SQL/Supabase/Expo references).
-   - Remove or archive unused placeholder workspaces (`apps/mobile`, `apps/owner-dashboard`, `apps/supervisor-dashboard`) or exclude them from active scripts so `npm run build/lint/typecheck` target `@srm/web` and shared packages cleanly.
-2. **Schema, Types & Validation Alignment:**
-   - Reconcile `@srm/types` (`packages/types/src/models.ts`, `enums.ts`) and `@srm/validation` (`packages/validation/src/schemas/*`) with MongoDB `ObjectId` strings, camelCase/DTO mappings, and uppercase/consistent enums (`FuelType`, `BookingStatus`, `JobCardStatus`).
-   - Synchronize workshop hours (`10:00 AM – 06:30 PM`, Mon–Thu & Sat–Sun, Friday closed/by appointment) in `@srm/config` (`TIME_SLOTS`, `BUSINESS_HOURS`).
-   - Add Mongoose models for missing domains: `MechanicRecord` (internal non-login technician roster managed by Supervisor), `ServiceCatalogItem`, `ContactInquiry`, `NotificationLog`, `ServiceReminder`.
-3. **Real Authentication & RBAC Enforcement:**
-   - Connect `/dashboard/login` to `POST /api/auth/login` and sidebar sign-out to `POST /api/auth/logout`.
-   - Protect all `/dashboard/*` routes server-side (via server layout/guard + session verification) and remove the client-side `RoleContext` `localStorage` role switcher in production mode.
-   - Enforce `OWNER`-only restrictions on sensitive financial configuration/P&L deletion/admin user management, while giving `SUPERVISOR` full operational access (bookings, customers, vehicles, job cards, estimates, inventory, counter billing).
-   - Update `scripts/db-tool.js` with full idempotent demo/workshop seed data (customers, vehicles, inventory, job cards, invoices, expenses) for local MongoDB setup.
+## UI/UX Redesign Phase (Completed & Verified)
+- [x] Establish agency-grade design system (`#0F172A`, `#1E293B`, `#EA580C`, `#F8FAFC`, `Manrope` + `Inter`).
+- [x] Redesign all public pages, header, footer, login pages (`/dashboard/login`, `/login`), and shared dashboard shell/tables/modals (`<dialog>`).
+- [x] Add Customer Service Tracking UI (`/track`).
+- [x] Verify across `360px`, `390px`, `768px`, `1024px`, and `1440px` viewports and production `next build`.
 
-## Phase 3: Public Website Redesign & Customer Self-Service Portal
-**Goal:** Elevate the public website to a bespoke agency-crafted experience and add online tracking & estimate approvals.
-1. **Premium Public UI & Copy Cleanup:**
-   - Remove all developer/placeholder text (`[Owner Phone Needed...]`, `[Configurable GSTIN...]`, `"Owner confirmation pending"`, Justdial copyright notice banner, `/apps/web/public/images/gallery/` instructions) and move staff portal link to a subtle utility link.
-   - Refine typography, spacing, visual hierarchy, and bespoke Prayagraj workshop storytelling across `/`, `/services`, `/about`, `/gallery`, and `/contact`.
-   - Integrate genuine local workshop imagery or clean curated photography stored in `/public/images/`.
-   - Wire `/contact` form to `POST /api/inquiries` with MongoDB persistence and confirmation reference.
-2. **Online Booking Upgrade (`/book`):**
-   - Respect Friday closed/by-appointment rules and live slot capacity checks from `/api/bookings/availability`.
-   - Validate with `@srm/validation` and return clear booking confirmation with tracking link & printable/WhatsApp summary.
-3. **Customer Vehicle Service Tracking & Estimate Approval (`/track`):**
-   - Build `/track` (plus `/track/[code]`) allowing customers to track service status securely via `bookingCode` or `registrationNumber` + last 4 digits of phone (or OTP/token link).
-   - Show live stage timeline (`Booked` → `Intake & Inspection` → `Estimate Ready` → `In Progress` → `Quality Check` → `Ready for Delivery` → `Delivered`).
-   - Allow customers to **review itemized repair estimates and approve/reject** additional repair items online (`POST /api/estimates/[id]/respond`).
+## Phase 2: Role Architecture, Server-Side RBAC & Auth Enforcement (Current)
+**Goal:** Enforce strict server-side Admin (`OWNER`) vs Manager (`SUPERVISOR`) authentication, route/API protection, sensitive field redaction, Admin governance consoles, and distinct role-tailored dashboard experiences.
+1. **Server Authentication & Edge/Route Enforcement:**
+   - Replace client-side `localStorage` role spoofing (`RoleContext` switcher) with server-verified HMAC-SHA256 HttpOnly `srm_session` cookies (supporting both MongoDB `UserModel` auth when `MONGODB_URI` is set and verified demo staff sessions when `MONGODB_URI` is unset).
+   - Add Next.js `middleware.ts` (Web Crypto verification) plus Server Component `requirePageRole()` guards across `/dashboard/*`.
+   - Enforce `requireAuth` & granular permission checks on all API routes, with **server-side DTO redaction** (stripping `costPricePaise`, profit margins, supplier payments, salaries, and owner financial P&L from Manager payloads).
+2. **Role Models, Settings & Audit Foundation:**
+   - Extend `UserModel` (`permissions`, `lastLoginAt`), `ExpenseModel` (`supplier_payment`, `salaries`), `JobCardModel` (`assignedMechanicName`), `InvoiceModel` (discount approval tracking).
+   - Add `BusinessSettingsModel`, `AuditLogModel`, and `MechanicModel` (internal non-login technician roster).
+3. **Distinct Admin vs Manager Dashboards & Governance Modules:**
+   - Distinct sidebar navigation, `/dashboard` overview KPIs/quick actions, and role-scoped `/dashboard/reports` (Owner P&L/export vs Manager Daily Operational Report).
+   - **Owner-Configured Manager Discount Caps & Admin Discount Approvals:** Managers can apply discounts within Owner limits; excess discounts require Admin approval.
+   - **Admin-Only Governance Modules:**
+     - `/dashboard/expenses` (Supplier Payments, Staff Salaries & Operational Expenses — strictly Admin-only).
+     - `/dashboard/team` (Manager Account Creation, Permission Management & Internal Mechanic Roster).
+     - `/dashboard/settings` (Business Settings, Tax/GST & Invoice Config, Service Pricing, Manager Discount Caps & Approval Queue).
+     - `/dashboard/audit-logs` (Manager & Admin Activity Monitoring).
+4. **Automated RBAC Verification:**
+   - Add automated unit and API permission tests covering route protection, endpoint authorization, discount cap enforcement, and sensitive field redaction.
 
-## Phase 4: Core Workshop Operations (Bookings, Customers, Vehicles, Job Cards, Mechanics)
-**Goal:** Replace all static `mock-data.ts` state in operations modules with full MongoDB-backed CRUD.
-1. **Bookings Management (`/dashboard/bookings`):**
-   - Full CRUD + status transitions (`pending`, `confirmed`, `in_progress`, `completed`, `cancelled`), `?id=` deep-linking, and one-click **"Convert to Digital Job Card"**.
-2. **Customer & Vehicle Registry (`/dashboard/customers`, `/dashboard/vehicles`):**
-   - Full MongoDB CRUD, search, duplicate checks, and linked vehicle/service history drawer.
-3. **Internal Mechanic Roster & Bay Management (`/dashboard/mechanics` or tab within Operations):**
-   - Supervisor-managed internal technician profiles (name, specialization, phone, active bay, availability) — **strictly no login accounts**.
-4. **Digital Job Cards (`/dashboard/job-cards`):**
-   - Complete API (`/api/job-cards`, `/api/job-cards/[id]`) supporting intake odometer, bay assignment, internal mechanic assignment, diagnosis notes, checklist items, parts selection from live inventory, labor charges, and stage progression.
+## Phase 3: Public Website Backend Integration (`/contact`, `/track`, Estimates Approval)
+- Wire `/contact` inquiry form to MongoDB (`ContactInquiryModel`).
+- Wire `/track` to live MongoDB lookup (`GET /api/track`) and customer online estimate approval/rejection (`POST /api/estimates/[id]/respond`).
+- Add Friday slot / bay availability checks to `/book`.
 
-## Phase 5: Estimates, Inventory, Billing & Payments
-**Goal:** Automate parts stock, repair approvals, GST invoicing, and payment reconciliation.
-1. **Repair Estimates & Customer Approvals (`/dashboard/estimates` or integrated in Job Cards/Invoices):**
-   - Generate itemized estimate from a Job Card, generate shareable customer approval link (`/track?...`), and record approval/rejection timestamps.
-2. **Inventory & Spare Parts (`/dashboard/inventory`):**
-   - Full API (`/api/inventory`, `/api/inventory/[id]`) with stock adjustment logs, supplier tracking, reorder alerts, and **atomic stock deduction** when parts are issued to a Job Card.
-3. **GST Billing & Payments (`/dashboard/invoices`, `/dashboard/payments`):**
-   - Generate GST invoices (CGST 9% + SGST 9% = 18%) directly from completed Job Cards (`POST /api/invoices`), with clean `@media print` Tax Invoice layout.
-   - Record partial/full payments (`POST /api/payments`) via Cash, UPI, Card, or Bank Transfer, automatically updating invoice `paidAmountPaise` and `status` (`issued` → `partial`/`paid`).
+## Phase 4: Full MongoDB CRUD for Core Workshop Operations
+- Replace remaining demo fallback state on `/dashboard/bookings`, `/dashboard/customers`, `/dashboard/vehicles`, and `/dashboard/job-cards` with full MongoDB persistence, booking-to-job-card conversion, and internal mechanic assignment workflows.
+- Clean up unused legacy scaffolds (`apps/mobile`, `apps/owner-dashboard`, `apps/supervisor-dashboard`) for strict website-only alignment.
 
-## Phase 6: Expenses, Financial Reports, Notifications & Reminders
-**Goal:** Deliver real business intelligence and workshop communication automation.
-1. **Expenses & Business Reports (`/dashboard/expenses`, `/dashboard/reports`):**
-   - Full expense CRUD (`/api/expenses`) with category aggregation.
-   - Live MongoDB aggregation queries in `/api/reports` for P&L, revenue vs expenses, parts profit margin, service category mix, turnaround times, and real **CSV file download** + printable PDF summary.
-2. **Workshop Notifications & Service Reminders (`/dashboard/notifications`):**
-   - Automated in-app workshop alert center (new bookings, low stock warnings, customer estimate approvals, overdue invoices).
-   - Customer notification templates & dispatch log (WhatsApp click-to-send / SMS / Email webhook-ready) for booking confirmation, vehicle ready for pickup, and **periodic service reminders** (e.g., 6 months / 10,000 km due).
+## Phase 5: Estimates, Inventory Stock Deduction, GST Invoices & Payments
+- Live MongoDB CRUD for `/api/estimates`, `/api/inventory` (with atomic stock deduction on job card parts consumption), `/api/invoices`, and `/api/payments` (with automatic invoice settlement updates and `@media print` tax invoice formatting).
 
-## Phase 7: Automated Testing, Performance & Production Readiness
-**Goal:** Guarantee reliability, security, and deployment readiness.
-1. Add Vitest unit/integration tests for validation, auth tokens/passwords, GST & totals math, stock deduction, and API handlers.
-2. Add Playwright E2E smoke tests covering public booking, customer tracking, staff login, job card lifecycle, and invoice payment.
-3. Security hardening (HTTP security headers, rate limiting, production env validation, audit logging) and Lighthouse/CWV optimization.
+## Phase 6: Live Financial Aggregations, Notifications & Service Reminders
+- Live MongoDB aggregation queries for Admin P&L and Manager daily ops reports, real-time in-app workshop notifications, and customer WhatsApp/SMS reminder logs for service due dates.
+
+## Phase 7: E2E Testing, Security Hardening & Production Launch
+- Playwright E2E test suite across public & role-protected dashboard flows, rate limiting, security headers, and production deployment checklist.

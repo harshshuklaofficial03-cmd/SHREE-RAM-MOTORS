@@ -1,10 +1,16 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
+import {
+  connectToDatabase,
+  requireStorageMode,
+  toApiErrorResponse,
+} from '@/lib/db/mongodb';
 import { BookingModel } from '@/lib/db/models/booking.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { VehicleModel, FuelType } from '@/lib/db/models/vehicle.model';
 import { requireAuth } from '@/lib/auth/session';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { getDemoStore } from '@/lib/services/workshop-store';
 
 const ALLOWED_FUEL_TYPES = new Set<FuelType>(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID']);
 
@@ -95,10 +101,27 @@ export async function POST(request: NextRequest) {
     }
     const normalizedFuel = normalizedFuelRaw as FuelType;
 
+    const mode = await requireStorageMode();
     let bookingCode = `SRM-BK-${crypto.randomInt(100000, 999999)}`;
 
-    if (!isMongoConfigured()) {
-      // Graceful response when MongoDB URI is not yet set
+    if (mode === 'demo') {
+      // Explicit development demo mode only (ALLOW_DEMO_MODE=true)
+      const store = getDemoStore();
+      store.bookings.unshift({
+        id: `bk-${Date.now()}`,
+        bookingCode,
+        customerName: cleanName,
+        customerPhone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
+        registrationNumber: cleanReg,
+        carModel: `${cleanCarModel} (${normalizedFuel})`,
+        serviceCategory: cleanService,
+        preferredDate: cleanDate,
+        preferredTimeSlot: cleanSlot,
+        notes: cleanNotes || '',
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+      });
+
       return NextResponse.json({
         success: true,
         data: {
@@ -109,7 +132,7 @@ export async function POST(request: NextRequest) {
           preferredTimeSlot: cleanSlot,
           status: 'pending',
           isPersisted: false,
-          note: 'MongoDB connection pending configuration; booking simulated in demo mode.',
+          note: 'Booking recorded in development demo mode.',
         },
         error: null,
       });
@@ -181,39 +204,33 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to create booking';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to create booking');
   }
 }
 
 export async function GET(request: NextRequest) {
-  // Protect GET endpoint — requires Owner or Supervisor role
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  // Protect GET endpoint — requires Owner or Manager with BOOKINGS_MANAGE permission
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.BOOKINGS_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
 
-  if (!isMongoConfigured()) {
-    return NextResponse.json({
-      success: true,
-      data: {
-        items: [],
-        total: 0,
-        isPersisted: false,
-        note: 'MongoDB connection pending configuration.',
-      },
-      error: null,
-    });
-  }
-
   try {
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const store = getDemoStore();
+      return NextResponse.json({
+        success: true,
+        data: {
+          items: store.bookings,
+          total: store.bookings.length,
+          isPersisted: false,
+          note: 'Running in development demo mode.',
+        },
+        error: null,
+      });
+    }
+
     await connectToDatabase();
     const url = new URL(request.url);
     const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
@@ -243,14 +260,6 @@ export async function GET(request: NextRequest) {
       error: null,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to fetch bookings';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to fetch bookings');
   }
 }
