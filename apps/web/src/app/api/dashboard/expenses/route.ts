@@ -28,8 +28,11 @@ export async function GET(request: NextRequest) {
   if ('errorResponse' in auth) return auth.errorResponse;
 
   try {
-    const categoryFilter = new URL(request.url).searchParams.get('category');
-    const data = await listDashboardExpenses(categoryFilter);
+    const searchParams = new URL(request.url).searchParams;
+    const categoryFilter = searchParams.get('category');
+    const page = Number(searchParams.get('page')) || undefined;
+    const limit = Number(searchParams.get('limit')) || undefined;
+    const data = await listDashboardExpenses(categoryFilter, { page, limit });
     return NextResponse.json({
       success: true,
       data,

@@ -1,5 +1,22 @@
+import dns from 'dns';
 import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
+import { logApiError } from '@/lib/logger';
+import * as dbModels from '@/lib/db/models';
+
+// Work around Windows Node/c-ares defaulting to loopback 127.0.0.1 for SRV lookups (mongodb+srv://)
+try {
+  if (typeof dns.getServers === 'function' && typeof dns.setServers === 'function') {
+    const servers = dns.getServers();
+    if (servers.length > 0 && servers.every((s) => s === '127.0.0.1' || s === '::1')) {
+      dns.setServers(['1.1.1.1', '8.8.8.8']);
+    }
+  }
+} catch {
+  // Ignore on runtimes without mutable DNS resolver (e.g. Cloudflare workerd)
+}
+
+export const DB_QUERY_TIMEOUT_MS = 8000;
 
 /**
  * Global cache interface for Mongoose connection across Next.js hot reloads.
@@ -37,12 +54,17 @@ export class DatabaseUnavailableError extends Error {
   }
 }
 
+export function hasUriPlaceholder(uri: string): boolean {
+  return /<(?:db_)?password>|<user(?:name)?>|%3C(?:db_)?password%3E/i.test(uri);
+}
+
 /**
- * Check whether MONGODB_URI is populated with a valid MongoDB scheme.
+ * Check whether MONGODB_URI is populated with a valid non-placeholder MongoDB URI.
  */
 export function isMongoConfigured(): boolean {
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) return false;
+  if (hasUriPlaceholder(uri)) return false;
   return /^mongodb(\+srv)?:\/\/.+/i.test(uri);
 }
 
@@ -57,11 +79,52 @@ export function isDemoModeEnabled(): boolean {
   return process.env.ALLOW_DEMO_MODE === 'true';
 }
 
+function isTransientDbError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const msg = err instanceof Error ? err.message : String(err);
+  const name = err instanceof Error ? err.name : '';
+  return (
+    name === 'MongoNetworkError' ||
+    name === 'MongoServerSelectionError' ||
+    /ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket|timed out|connection/i.test(msg)
+  );
+}
+
 /**
- * Connect to MongoDB using Mongoose with global connection caching.
- * Prevents multiple connections during Next.js App Router hot reloads.
+ * Bounded retry helper strictly for idempotent read/connect operations.
+ */
+export async function withRetry<T>(
+  operation: () => Promise<T>,
+  options: { maxAttempts?: number; baseDelayMs?: number } = {},
+): Promise<T> {
+  const maxAttempts = Math.min(3, Math.max(1, options.maxAttempts ?? 2));
+  const baseDelayMs = options.baseDelayMs ?? 150;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxAttempts || !isTransientDbError(err)) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt));
+    }
+  }
+
+  throw lastError;
+}
+
+/**
+ * Connect to MongoDB using Mongoose with global connection caching and request timeouts.
  */
 export async function connectToDatabase(): Promise<typeof mongoose> {
+  // Ensure all Mongoose schemas remain registered across cold route invocations for .populate()
+  if (Object.keys(dbModels).length === 0) {
+    throw new Error('Database models failed to register.');
+  }
+
   const uri = process.env.MONGODB_URI?.trim();
 
   if (!uri || !/^mongodb(\+srv)?:\/\/.+/i.test(uri)) {
@@ -71,7 +134,13 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     );
   }
 
-  // If already connected, return cached connection
+  if (hasUriPlaceholder(uri)) {
+    throw new DatabaseUnavailableError(
+      'DATABASE_NOT_CONFIGURED',
+      'MONGODB_URI still contains a placeholder (<db_password>). Replace it with your actual MongoDB database user password.',
+    );
+  }
+
   if (cached!.conn && cached!.conn.connection.readyState === 1) {
     return cached!.conn;
   }
@@ -80,8 +149,9 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     const opts: mongoose.ConnectOptions = {
       bufferCommands: false,
       maxPoolSize: 10,
-      serverSelectionTimeoutMS: 8000,
-      socketTimeoutMS: 45000,
+      serverSelectionTimeoutMS: DB_QUERY_TIMEOUT_MS,
+      connectTimeoutMS: DB_QUERY_TIMEOUT_MS,
+      socketTimeoutMS: 30000,
     };
 
     cached!.promise = mongoose.connect(uri, opts).then((m) => m);
@@ -108,7 +178,7 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
  */
 export async function requireStorageMode(): Promise<StorageMode> {
   if (isMongoConfigured()) {
-    await connectToDatabase();
+    await withRetry(() => connectToDatabase(), { maxAttempts: 2, baseDelayMs: 120 });
     return 'mongodb';
   }
 
@@ -116,16 +186,24 @@ export async function requireStorageMode(): Promise<StorageMode> {
     return 'demo';
   }
 
-  throw new DatabaseUnavailableError(
-    'DATABASE_NOT_CONFIGURED',
-    'MongoDB database is not configured. Please add MONGODB_URI to apps/web/.env.local before using database features.',
-  );
+  const rawUri = process.env.MONGODB_URI?.trim() || '';
+  const msg = hasUriPlaceholder(rawUri)
+    ? 'MONGODB_URI still contains a placeholder (<db_password>). Replace it with your actual MongoDB Atlas database user password in apps/web/.env.local.'
+    : 'MongoDB database is not configured. Please add MONGODB_URI to apps/web/.env.local before using database features.';
+
+  throw new DatabaseUnavailableError('DATABASE_NOT_CONFIGURED', msg);
 }
 
 /**
- * Convert route errors (including 503 database availability errors) into consistent API responses.
+ * Convert route errors (including 503 database availability errors) into structured logs & safe API JSON.
  */
-export function toApiErrorResponse(err: unknown, fallbackMessage: string) {
+export function toApiErrorResponse(
+  err: unknown,
+  fallbackMessage: string,
+  contextEvent = 'api.error',
+) {
+  logApiError(contextEvent, err);
+
   if (err instanceof DatabaseUnavailableError) {
     return NextResponse.json(
       {
@@ -140,7 +218,13 @@ export function toApiErrorResponse(err: unknown, fallbackMessage: string) {
     );
   }
 
-  const message = err instanceof Error ? err.message : fallbackMessage;
+  const message =
+    process.env.NODE_ENV === 'production'
+      ? fallbackMessage
+      : err instanceof Error
+        ? err.message
+        : fallbackMessage;
+
   return NextResponse.json(
     {
       success: false,

@@ -6,6 +6,10 @@ import {
   toApiErrorResponse,
 } from '@/lib/db/mongodb';
 import { BookingModel, BookingStatus } from '@/lib/db/models/booking.model';
+import { CustomerModel } from '@/lib/db/models/customer.model';
+import { VehicleModel } from '@/lib/db/models/vehicle.model';
+void CustomerModel;
+void VehicleModel;
 import { requireAuth } from '@/lib/auth/session';
 import { PERMISSIONS } from '@/lib/auth/permissions';
 import { getDemoStore, recordAuditLog } from '@/lib/services/workshop-store';

@@ -27,7 +27,7 @@ import {
   type WorkshopPaymentDto,
   type WorkshopVehicleDto,
 } from '@/lib/domain-types';
-import { connectToDatabase, requireStorageMode } from '@/lib/db/mongodb';
+import { connectToDatabase, DB_QUERY_TIMEOUT_MS, requireStorageMode } from '@/lib/db/mongodb';
 import { BookingModel, type BookingStatus } from '@/lib/db/models/booking.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { EstimateModel } from '@/lib/db/models/estimate.model';
@@ -71,6 +71,45 @@ export function formatDisplayPhone(raw: string): string {
   }
   const trimmed = String(raw || '').trim();
   return trimmed || 'On File';
+}
+
+export interface PaginationParams {
+  page?: number;
+  limit?: number;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export function normalizePagination(pagination?: PaginationParams): {
+  page: number;
+  limit: number;
+  skip: number;
+} {
+  const rawPage = Number(pagination?.page);
+  const rawLimit = Number(pagination?.limit);
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), 100) : 50;
+  return { page, limit, skip: (page - 1) * limit };
+}
+
+function paginateArray<T>(all: T[], page: number, limit: number): PaginatedResult<T> {
+  const total = all.length;
+  const skip = (page - 1) * limit;
+  const items = all.slice(skip, skip + limit);
+  return {
+    items,
+    total,
+    page,
+    limit,
+    hasMore: skip + items.length < total,
+  };
 }
 
 function computeStockLevelUpper(
@@ -452,10 +491,16 @@ function mapExpenseDoc(doc: {
 export async function listDashboardBookings(params: {
   statusFilter?: string;
   q?: string;
-}): Promise<WorkshopBookingDto[]> {
+  page?: number;
+  limit?: number;
+}): Promise<PaginatedResult<WorkshopBookingDto>> {
   const mode = await requireStorageMode();
   const statusFilter = params.statusFilter?.toUpperCase();
   const q = params.q?.trim() || '';
+  const { page, limit, skip } = normalizePagination({
+    page: params.page,
+    limit: params.limit,
+  });
 
   if (mode === 'mongodb') {
     await connectToDatabase();
@@ -476,12 +521,27 @@ export async function listDashboardBookings(params: {
         { carModel: { $regex: safe, $options: 'i' } },
       ];
     }
-    const docs = await BookingModel.find(filter).sort({ createdAt: -1 }).lean();
-    return docs.map(mapBookingDoc);
+    const [docs, total] = await Promise.all([
+      BookingModel.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      BookingModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    const items = docs.map(mapBookingDoc);
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   }
 
   const qLower = q.toLowerCase();
-  return getDemoStore().bookings.filter((b) => {
+  const filtered = getDemoStore().bookings.filter((b) => {
     if (statusFilter && statusFilter !== 'ALL' && b.status !== statusFilter) return false;
     if (qLower) {
       return (
@@ -493,6 +553,7 @@ export async function listDashboardBookings(params: {
     }
     return true;
   });
+  return paginateArray(filtered, page, limit);
 }
 
 export async function createWalkInBooking(
@@ -522,7 +583,23 @@ export async function createWalkInBooking(
   if (mode === 'mongodb') {
     await connectToDatabase();
 
-    let customer = await CustomerModel.findOne({ phone: cleanPhone });
+    const existingActive = await BookingModel.findOne({
+      registrationNumber: input.registrationNumber,
+      preferredDate: input.preferredDate,
+      preferredTimeSlot: input.preferredTimeSlot,
+      status: { $in: ['pending', 'confirmed'] },
+    })
+      .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+      .lean();
+    if (existingActive) {
+      throw new WorkshopOperationError(
+        409,
+        'DUPLICATE_BOOKING',
+        `An active booking (${existingActive.bookingCode}) already exists for ${input.registrationNumber} on ${input.preferredDate} (${input.preferredTimeSlot}).`,
+      );
+    }
+
+    let customer = await CustomerModel.findOne({ phone: cleanPhone }).maxTimeMS(DB_QUERY_TIMEOUT_MS);
     if (!customer) {
       customer = await CustomerModel.create({
         fullName: input.customerName,
@@ -588,6 +665,21 @@ export async function createWalkInBooking(
   }
 
   const store = getDemoStore();
+  const duplicateDemo = store.bookings.find(
+    (b) =>
+      b.registrationNumber === input.registrationNumber &&
+      b.preferredDate === input.preferredDate &&
+      b.preferredTimeSlot === input.preferredTimeSlot &&
+      (b.status === 'PENDING' || b.status === 'CONFIRMED'),
+  );
+  if (duplicateDemo) {
+    throw new WorkshopOperationError(
+      409,
+      'DUPLICATE_BOOKING',
+      `An active booking (${duplicateDemo.bookingCode}) already exists for ${input.registrationNumber} on ${input.preferredDate} (${input.preferredTimeSlot}).`,
+    );
+  }
+
   const formattedPhone = formatDisplayPhone(cleanPhone);
   const created: WorkshopBookingDto = {
     id: `bk-${Date.now()}`,
@@ -705,9 +797,11 @@ export async function updateDashboardBookingStatus(
 export async function listDashboardCustomers(
   query: string,
   role: UserRole,
-): Promise<CustomerDto[]> {
+  pagination?: PaginationParams,
+): Promise<PaginatedResult<CustomerDto>> {
   const mode = await requireStorageMode();
   const q = query.trim();
+  const { page, limit, skip } = normalizePagination(pagination);
 
   if (mode === 'mongodb') {
     await connectToDatabase();
@@ -725,8 +819,18 @@ export async function listDashboardCustomers(
       filter.$or = orClauses;
     }
 
-    const docs = await CustomerModel.find(filter).sort({ createdAt: -1 }).lean();
-    if (docs.length === 0) return [];
+    const [docs, total] = await Promise.all([
+      CustomerModel.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      CustomerModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    if (docs.length === 0) {
+      return { items: [], total, page, limit, hasMore: false };
+    }
 
     const customerIds = docs.map((d) => d._id);
     const vehicleCountsRaw = await VehicleModel.aggregate<{
@@ -735,7 +839,7 @@ export async function listDashboardCustomers(
     }>([
       { $match: { customerId: { $in: customerIds } } },
       { $group: { _id: '$customerId', count: { $sum: 1 } } },
-    ]);
+    ]).option({ maxTimeMS: DB_QUERY_TIMEOUT_MS });
     const vehicleCounts = new Map(
       vehicleCountsRaw.map((row) => [row._id.toString(), row.count]),
     );
@@ -766,13 +870,13 @@ export async function listDashboardCustomers(
             },
           },
         },
-      ]);
+      ]).option({ maxTimeMS: DB_QUERY_TIMEOUT_MS });
       for (const row of spendRaw) {
         spendMap.set(row._id.toString(), row.total);
       }
     }
 
-    return docs.map((c) => {
+    const items = docs.map((c) => {
       const rec: WorkshopCustomerRecord = {
         id: c._id.toString(),
         name: c.fullName,
@@ -785,6 +889,13 @@ export async function listDashboardCustomers(
       };
       return redactCustomerForRole(rec, role);
     });
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   }
 
   const qLower = q.toLowerCase();
@@ -796,7 +907,11 @@ export async function listDashboardCustomers(
       c.email.toLowerCase().includes(qLower)
     );
   });
-  return filtered.map((c) => redactCustomerForRole(c, role));
+  return paginateArray(
+    filtered.map((c) => redactCustomerForRole(c, role)),
+    page,
+    limit,
+  );
 }
 
 export async function createDashboardCustomer(
@@ -889,30 +1004,57 @@ export async function createDashboardCustomer(
 
 // ── VEHICLES ────────────────────────────────────────────────
 
-export async function listDashboardVehicles(query: string): Promise<WorkshopVehicleDto[]> {
+export async function listDashboardVehicles(
+  query: string,
+  pagination?: PaginationParams,
+): Promise<PaginatedResult<WorkshopVehicleDto>> {
   const mode = await requireStorageMode();
   const q = query.trim();
+  const { page, limit, skip } = normalizePagination(pagination);
 
   if (mode === 'mongodb') {
     await connectToDatabase();
-    const docs = await VehicleModel.find()
-      .populate('customerId', 'fullName phone')
-      .sort({ createdAt: -1 })
-      .lean();
-    const mapped = docs.map(mapVehicleDoc);
-    if (!q) return mapped;
-    const qLower = q.toLowerCase();
-    return mapped.filter(
-      (v) =>
-        v.registrationNumber.toLowerCase().includes(qLower) ||
-        v.make.toLowerCase().includes(qLower) ||
-        v.model.toLowerCase().includes(qLower) ||
-        v.ownerName.toLowerCase().includes(qLower),
-    );
+    const filter: Record<string, unknown> = {};
+    if (q) {
+      const safe = escapeRegex(q);
+      const matchingCustomers = await CustomerModel.find(
+        { fullName: { $regex: safe, $options: 'i' } },
+        '_id',
+      )
+        .limit(100)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean();
+      const customerIds = matchingCustomers.map((c) => c._id);
+      filter.$or = [
+        { registrationNumber: { $regex: safe, $options: 'i' } },
+        { make: { $regex: safe, $options: 'i' } },
+        { model: { $regex: safe, $options: 'i' } },
+        ...(customerIds.length > 0 ? [{ customerId: { $in: customerIds } }] : []),
+      ];
+    }
+
+    const [docs, total] = await Promise.all([
+      VehicleModel.find(filter)
+        .populate('customerId', 'fullName phone')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      VehicleModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    const items = docs.map(mapVehicleDoc);
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   }
 
   const qLower = q.toLowerCase();
-  return getDemoStore().vehicles.filter((v) => {
+  const filtered = getDemoStore().vehicles.filter((v) => {
     if (!qLower) return true;
     return (
       v.registrationNumber.toLowerCase().includes(qLower) ||
@@ -921,6 +1063,7 @@ export async function listDashboardVehicles(query: string): Promise<WorkshopVehi
       v.ownerName.toLowerCase().includes(qLower)
     );
   });
+  return paginateArray(filtered, page, limit);
 }
 
 export async function createDashboardVehicle(
@@ -1048,14 +1191,24 @@ export async function createDashboardVehicle(
 export async function listDashboardJobCards(params: {
   statusFilter?: string;
   role: UserRole;
+  page?: number;
+  limit?: number;
 }): Promise<{
   items: WorkshopJobCardDto[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
   mechanics: Awaited<ReturnType<typeof listMechanics>>;
   partsCatalog: InventoryItemDto[];
 }> {
   const mode = await requireStorageMode();
   const statusFilter = params.statusFilter?.toUpperCase();
   const mechanics = await listMechanics();
+  const { page, limit, skip } = normalizePagination({
+    page: params.page,
+    limit: params.limit,
+  });
 
   if (mode === 'mongodb') {
     await connectToDatabase();
@@ -1068,29 +1221,39 @@ export async function listDashboardJobCards(params: {
       filter.status = JOB_STATUS_UI_TO_DB[statusFilter as WorkshopJobCardDto['status']];
     }
 
-    const [jobDocs, invDocs] = await Promise.all([
+    const [jobDocs, total, invDocs] = await Promise.all([
       JobCardModel.find(filter)
         .populate('customerId', 'fullName phone')
         .populate('vehicleId', 'registrationNumber make model year')
         .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
         .lean(),
-      InventoryItemModel.find().sort({ name: 1 }).lean(),
+      JobCardModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+      InventoryItemModel.find().sort({ name: 1 }).limit(200).maxTimeMS(DB_QUERY_TIMEOUT_MS).lean(),
     ]);
 
+    const items = jobDocs.map(mapJobCardDoc);
     return {
-      items: jobDocs.map(mapJobCardDoc),
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
       mechanics,
       partsCatalog: invDocs.map((i) => redactInventoryForRole(mapInventoryDoc(i), params.role)),
     };
   }
 
   const store = getDemoStore();
-  const items = store.jobCards.filter((jc) => {
+  const filtered = store.jobCards.filter((jc) => {
     if (statusFilter && statusFilter !== 'ALL' && jc.status !== statusFilter) return false;
     return true;
   });
+  const paged = paginateArray(filtered, page, limit);
   const partsCatalog = store.inventory.map((i) => redactInventoryForRole(i, params.role));
-  return { items, mechanics, partsCatalog };
+  return { ...paged, mechanics, partsCatalog };
 }
 
 export async function createDashboardJobCard(
@@ -1568,9 +1731,11 @@ export async function updateDashboardJobCard(
 export async function listDashboardInventory(
   query: string,
   role: UserRole,
-): Promise<InventoryItemDto[]> {
+  pagination?: PaginationParams,
+): Promise<PaginatedResult<InventoryItemDto>> {
   const mode = await requireStorageMode();
   const q = query.trim();
+  const { page, limit, skip } = normalizePagination(pagination);
 
   if (mode === 'mongodb') {
     await connectToDatabase();
@@ -1583,8 +1748,23 @@ export async function listDashboardInventory(
         { category: { $regex: safe, $options: 'i' } },
       ];
     }
-    const docs = await InventoryItemModel.find(filter).sort({ createdAt: -1 }).lean();
-    return docs.map((doc) => redactInventoryForRole(mapInventoryDoc(doc), role));
+    const [docs, total] = await Promise.all([
+      InventoryItemModel.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      InventoryItemModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    const items = docs.map((doc) => redactInventoryForRole(mapInventoryDoc(doc), role));
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   }
 
   const qLower = q.toLowerCase();
@@ -1596,7 +1776,11 @@ export async function listDashboardInventory(
       item.category.toLowerCase().includes(qLower)
     );
   });
-  return filtered.map((item) => redactInventoryForRole(item, role));
+  return paginateArray(
+    filtered.map((item) => redactInventoryForRole(item, role)),
+    page,
+    limit,
+  );
 }
 
 export async function createDashboardInventoryItem(
@@ -1845,12 +2029,16 @@ function recalculateInvoiceTotals(params: {
   };
 }
 
-export async function listDashboardInvoices(statusFilter?: string) {
+export async function listDashboardInvoices(
+  statusFilter?: string,
+  pagination?: PaginationParams,
+) {
   const mode = await requireStorageMode();
   const settings = await getBusinessSettings();
   const filterKey = statusFilter?.toUpperCase();
+  const { page, limit, skip } = normalizePagination(pagination);
 
-  let items: WorkshopInvoiceDto[];
+  let paged: PaginatedResult<WorkshopInvoiceDto>;
   if (mode === 'mongodb') {
     await connectToDatabase();
     const filter: Record<string, unknown> = {};
@@ -1859,10 +2047,25 @@ export async function listDashboardInvoices(statusFilter?: string) {
     } else if (filterKey && filterKey !== 'ALL' && filterKey in INVOICE_UI_TO_DB) {
       filter.status = INVOICE_UI_TO_DB[filterKey as WorkshopInvoiceDto['status']];
     }
-    const docs = await InvoiceModel.find(filter).sort({ createdAt: -1 }).lean();
-    items = docs.map(mapInvoiceDoc);
+    const [docs, total] = await Promise.all([
+      InvoiceModel.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      InvoiceModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    const items = docs.map(mapInvoiceDoc);
+    paged = {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   } else {
-    items = getDemoStore().invoices.filter((inv) => {
+    const filtered = getDemoStore().invoices.filter((inv) => {
       if (filterKey === 'PENDING_DISCOUNT') {
         return inv.discountApprovalStatus === 'pending';
       }
@@ -1871,11 +2074,11 @@ export async function listDashboardInvoices(statusFilter?: string) {
       }
       return true;
     });
+    paged = paginateArray(filtered, page, limit);
   }
 
   return {
-    items,
-    total: items.length,
+    ...paged,
     discountPolicy: {
       managerMaxDiscountPercent: settings.managerMaxDiscountPercent,
       managerMaxDiscountPaise: settings.managerMaxDiscountPaise,
@@ -2213,14 +2416,33 @@ export async function updateDashboardInvoice(
 
 // ── PAYMENTS ────────────────────────────────────────────────
 
-export async function listDashboardPayments(): Promise<WorkshopPaymentDto[]> {
+export async function listDashboardPayments(
+  pagination?: PaginationParams,
+): Promise<PaginatedResult<WorkshopPaymentDto>> {
   const mode = await requireStorageMode();
+  const { page, limit, skip } = normalizePagination(pagination);
+
   if (mode === 'mongodb') {
     await connectToDatabase();
-    const docs = await PaymentModel.find().sort({ paidAt: -1, createdAt: -1 }).lean();
-    return docs.map(mapPaymentDoc);
+    const [docs, total] = await Promise.all([
+      PaymentModel.find()
+        .sort({ paidAt: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      PaymentModel.countDocuments().maxTimeMS(DB_QUERY_TIMEOUT_MS),
+    ]);
+    const items = docs.map(mapPaymentDoc);
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+    };
   }
-  return getDemoStore().payments;
+  return paginateArray(getDemoStore().payments, page, limit);
 }
 
 export async function recordDashboardPayment(
@@ -2234,10 +2456,13 @@ export async function recordDashboardPayment(
   actor: SessionPayload,
 ): Promise<WorkshopPaymentDto> {
   const mode = await requireStorageMode();
+  const cleanTxRef = input.transactionReference.trim();
 
   if (mode === 'mongodb') {
     await connectToDatabase();
-    const inv = await InvoiceModel.findOne({ invoiceNumber: input.invoiceNumber });
+    const inv = await InvoiceModel.findOne({ invoiceNumber: input.invoiceNumber }).maxTimeMS(
+      DB_QUERY_TIMEOUT_MS,
+    );
     if (!inv) {
       throw new WorkshopOperationError(
         404,
@@ -2246,7 +2471,69 @@ export async function recordDashboardPayment(
       );
     }
 
-    const totalCount = await PaymentModel.countDocuments();
+    if (inv.status === 'cancelled') {
+      throw new WorkshopOperationError(
+        409,
+        'INVOICE_CANCELLED',
+        `Invoice ${inv.invoiceNumber} is cancelled and cannot accept payments`,
+      );
+    }
+
+    const existingPaid = inv.paidAmountPaise || 0;
+    const remainingBalance = Math.max(0, (inv.totalAmountPaise || 0) - existingPaid);
+    if (inv.status === 'paid' || remainingBalance <= 0) {
+      throw new WorkshopOperationError(
+        409,
+        'INVOICE_ALREADY_PAID',
+        `Invoice ${inv.invoiceNumber} is already paid in full.`,
+      );
+    }
+
+    if (input.amountPaise > remainingBalance) {
+      throw new WorkshopOperationError(
+        409,
+        'OVERPAYMENT_REJECTED',
+        `Payment exceeds remaining balance (₹${Math.round(remainingBalance / 100)} due on ${inv.invoiceNumber}).`,
+      );
+    }
+
+    if (cleanTxRef) {
+      const duplicatePayment = await PaymentModel.findOne({
+        invoiceId: inv._id,
+        transactionRef: cleanTxRef,
+        status: { $ne: 'failed' },
+      })
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean();
+      if (duplicatePayment) {
+        throw new WorkshopOperationError(
+          409,
+          'DUPLICATE_PAYMENT',
+          `Payment reference "${cleanTxRef}" is already recorded for invoice ${inv.invoiceNumber}.`,
+        );
+      }
+    }
+
+    const maxAllowedPaidBefore = Math.max(0, (inv.totalAmountPaise || 0) - input.amountPaise);
+    const claimedInv = await InvoiceModel.findOneAndUpdate(
+      {
+        _id: inv._id,
+        status: { $nin: ['paid', 'cancelled'] },
+        paidAmountPaise: { $lte: maxAllowedPaidBefore },
+      },
+      { $inc: { paidAmountPaise: input.amountPaise } },
+      { new: true },
+    ).maxTimeMS(DB_QUERY_TIMEOUT_MS);
+
+    if (!claimedInv) {
+      throw new WorkshopOperationError(
+        409,
+        'OVERPAYMENT_REJECTED',
+        `Unable to apply payment to ${inv.invoiceNumber}; remaining balance changed concurrently.`,
+      );
+    }
+
+    const totalCount = await PaymentModel.countDocuments().maxTimeMS(DB_QUERY_TIMEOUT_MS);
     let seq = 8801 + totalCount;
     let paymentId = `SRM-PAY-${seq}`;
     for (let i = 0; i < 8; i++) {
@@ -2255,26 +2542,35 @@ export async function recordDashboardPayment(
       paymentId = `SRM-PAY-${seq}`;
     }
 
-    const paymentDoc = await PaymentModel.create({
-      paymentId,
-      invoiceId: inv._id,
-      invoiceNumber: inv.invoiceNumber,
-      customerName: input.customerName || inv.customerName || 'Workshop Customer',
-      amountPaise: input.amountPaise,
-      status: 'paid',
-      paymentMethod: PAYMENT_METHOD_UI_TO_DB[input.paymentMethod] || 'upi',
-      transactionRef: input.transactionReference,
-      receivedBy: mongoose.Types.ObjectId.isValid(actor.userId)
-        ? actor.userId
-        : undefined,
-      paidAt: new Date(),
-    });
-
-    inv.paidAmountPaise = (inv.paidAmountPaise || 0) + input.amountPaise;
-    if (inv.paidAmountPaise >= inv.totalAmountPaise) {
-      inv.status = 'paid';
+    let paymentDoc;
+    try {
+      paymentDoc = await PaymentModel.create({
+        paymentId,
+        invoiceId: inv._id,
+        invoiceNumber: inv.invoiceNumber,
+        customerName: input.customerName || inv.customerName || 'Workshop Customer',
+        amountPaise: input.amountPaise,
+        status: 'paid',
+        paymentMethod: PAYMENT_METHOD_UI_TO_DB[input.paymentMethod] || 'upi',
+        transactionRef: cleanTxRef || input.transactionReference,
+        receivedBy: mongoose.Types.ObjectId.isValid(actor.userId)
+          ? actor.userId
+          : undefined,
+        paidAt: new Date(),
+      });
+    } catch (err) {
+      await InvoiceModel.findByIdAndUpdate(inv._id, {
+        $inc: { paidAmountPaise: -input.amountPaise },
+      }).catch(() => undefined);
+      throw err;
     }
-    await inv.save();
+
+    if ((claimedInv.paidAmountPaise || 0) >= (claimedInv.totalAmountPaise || 0)) {
+      await InvoiceModel.updateOne(
+        { _id: inv._id, status: { $ne: 'paid' } },
+        { $set: { status: 'paid' } },
+      ).maxTimeMS(DB_QUERY_TIMEOUT_MS);
+    }
 
     if (inv.customerId) {
       await CustomerModel.findByIdAndUpdate(inv.customerId, {
@@ -2297,6 +2593,40 @@ export async function recordDashboardPayment(
   }
 
   const store = getDemoStore();
+  const matchingInvoice = store.invoices.find(
+    (inv) => inv.invoiceNumber.toUpperCase() === input.invoiceNumber,
+  );
+  if (matchingInvoice) {
+    if (matchingInvoice.status === 'PAID') {
+      throw new WorkshopOperationError(
+        409,
+        'INVOICE_ALREADY_PAID',
+        `Invoice ${matchingInvoice.invoiceNumber} is already paid in full.`,
+      );
+    }
+    if (input.amountPaise > matchingInvoice.totalAmountPaise) {
+      throw new WorkshopOperationError(
+        409,
+        'OVERPAYMENT_REJECTED',
+        `Payment exceeds invoice total for ${matchingInvoice.invoiceNumber}.`,
+      );
+    }
+  }
+  if (
+    cleanTxRef &&
+    store.payments.some(
+      (p) =>
+        p.invoiceNumber.toUpperCase() === input.invoiceNumber &&
+        p.transactionReference === cleanTxRef,
+    )
+  ) {
+    throw new WorkshopOperationError(
+      409,
+      'DUPLICATE_PAYMENT',
+      `Payment reference "${cleanTxRef}" is already recorded for invoice ${input.invoiceNumber}.`,
+    );
+  }
+
   const created: WorkshopPaymentDto = {
     id: `pmt-${Date.now()}`,
     paymentId: `PMT-SRM-${110 + store.payments.length}`,
@@ -2304,15 +2634,12 @@ export async function recordDashboardPayment(
     customerName: input.customerName,
     amountPaise: input.amountPaise,
     paymentMethod: input.paymentMethod,
-    transactionReference: input.transactionReference,
+    transactionReference: cleanTxRef || input.transactionReference,
     status: 'SUCCESS',
     paidAt: new Date().toISOString(),
   };
 
   store.payments.unshift(created);
-  const matchingInvoice = store.invoices.find(
-    (inv) => inv.invoiceNumber.toUpperCase() === input.invoiceNumber,
-  );
   if (matchingInvoice) {
     matchingInvoice.status = 'PAID';
   }
@@ -2332,38 +2659,105 @@ export async function recordDashboardPayment(
 
 // ── EXPENSES (STRICTLY ADMIN) ───────────────────────────────
 
-export async function listDashboardExpenses(categoryFilter?: string | null) {
+export async function listDashboardExpenses(
+  categoryFilter?: string | null,
+  pagination?: PaginationParams,
+) {
   const mode = await requireStorageMode();
+  const { page, limit, skip } = normalizePagination(pagination);
 
   if (mode === 'mongodb') {
     await connectToDatabase();
-    const docs = await ExpenseModel.find().sort({ date: -1, createdAt: -1 }).lean();
-    const allItems = docs.map(mapExpenseDoc);
-    const items = allItems.filter((e) => {
-      if (categoryFilter && categoryFilter !== 'ALL' && e.category !== categoryFilter) {
-        return false;
+    const filter: Record<string, unknown> = {};
+    if (categoryFilter && categoryFilter !== 'ALL') {
+      const mappedDbCat = EXPENSE_UI_TO_DB[categoryFilter as WorkshopExpenseDto['category']];
+      if (mappedDbCat) {
+        filter.$or = [{ categoryLabel: categoryFilter }, { category: mappedDbCat }];
+      } else {
+        filter.categoryLabel = categoryFilter;
       }
-      return true;
-    });
-    const summary = {
-      totalExpensesPaise: allItems.reduce((s, e) => s + e.amountPaise, 0),
-      supplierPaymentsPaise: allItems
-        .filter((e) => e.category === 'Supplier Payments' || e.category === 'Vendor Invoices')
-        .reduce((s, e) => s + e.amountPaise, 0),
-      salariesPaise: allItems
-        .filter((e) => e.category === 'Staff Salaries' || e.category === 'Staff Welfare')
-        .reduce((s, e) => s + e.amountPaise, 0),
+    }
+
+    const [docs, total, summaryAgg] = await Promise.all([
+      ExpenseModel.find(filter)
+        .sort({ date: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean(),
+      ExpenseModel.countDocuments(filter).maxTimeMS(DB_QUERY_TIMEOUT_MS),
+      ExpenseModel.aggregate<{
+        totalExpensesPaise: number;
+        supplierPaymentsPaise: number;
+        salariesPaise: number;
+      }>([
+        {
+          $group: {
+            _id: null,
+            totalExpensesPaise: { $sum: '$amountPaise' },
+            supplierPaymentsPaise: {
+              $sum: {
+                $cond: [
+                  {
+                    $or: [
+                      { $in: ['$category', ['supplier_payment', 'parts']] },
+                      { $in: ['$categoryLabel', ['Supplier Payments', 'Vendor Invoices']] },
+                    ],
+                  },
+                  '$amountPaise',
+                  0,
+                ],
+              },
+            },
+            salariesPaise: {
+              $sum: {
+                $cond: [
+                  {
+                    $or: [
+                      { $in: ['$category', ['salaries', 'other']] },
+                      { $in: ['$categoryLabel', ['Staff Salaries', 'Staff Welfare']] },
+                    ],
+                  },
+                  '$amountPaise',
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ]).option({ maxTimeMS: DB_QUERY_TIMEOUT_MS }),
+    ]);
+
+    const items = docs.map(mapExpenseDoc);
+    const summary = summaryAgg[0]
+      ? {
+          totalExpensesPaise: summaryAgg[0].totalExpensesPaise || 0,
+          supplierPaymentsPaise: summaryAgg[0].supplierPaymentsPaise || 0,
+          salariesPaise: summaryAgg[0].salariesPaise || 0,
+        }
+      : {
+          totalExpensesPaise: 0,
+          supplierPaymentsPaise: 0,
+          salariesPaise: 0,
+        };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      hasMore: skip + items.length < total,
+      summary,
     };
-    return { items, summary };
   }
 
   const store = getDemoStore();
-  const items = store.expenses.filter((e) => {
+  const filtered = store.expenses.filter((e) => {
     if (categoryFilter && categoryFilter !== 'ALL' && e.category !== categoryFilter) {
       return false;
     }
     return true;
   });
+  const paged = paginateArray(filtered, page, limit);
   const summary = {
     totalExpensesPaise: store.expenses.reduce((s, e) => s + e.amountPaise, 0),
     supplierPaymentsPaise: store.expenses
@@ -2373,7 +2767,7 @@ export async function listDashboardExpenses(categoryFilter?: string | null) {
       .filter((e) => e.category === 'Staff Salaries' || e.category === 'Staff Welfare')
       .reduce((s, e) => s + e.amountPaise, 0),
   };
-  return { items, summary };
+  return { ...paged, summary };
 }
 
 export async function createDashboardExpense(

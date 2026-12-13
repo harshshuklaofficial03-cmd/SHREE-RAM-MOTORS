@@ -2,9 +2,11 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   connectToDatabase,
+  DB_QUERY_TIMEOUT_MS,
   requireStorageMode,
   toApiErrorResponse,
 } from '@/lib/db/mongodb';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 import { BookingModel } from '@/lib/db/models/booking.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { VehicleModel, FuelType } from '@/lib/db/models/vehicle.model';
@@ -15,6 +17,19 @@ import { getDemoStore } from '@/lib/services/workshop-store';
 const ALLOWED_FUEL_TYPES = new Set<FuelType>(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID']);
 
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const rate = checkRateLimit({
+    key: `public:bookings:${clientIp}`,
+    limit: 15,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return rateLimitResponse(
+      rate.retryAfterSeconds,
+      'Too many booking submissions from this device. Please wait a few minutes or call the workshop directly.',
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -40,7 +55,17 @@ export async function POST(request: NextRequest) {
       preferredDate,
       preferredTimeSlot,
       notes,
+      idempotencyKey,
     } = body;
+
+    const rawIdempotencyKey =
+      request.headers.get('idempotency-key') ||
+      (typeof idempotencyKey === 'string' ? idempotencyKey : '');
+    const cleanIdempotencyKey = rawIdempotencyKey.trim();
+    const validIdempotencyKey =
+      cleanIdempotencyKey.length >= 8 && cleanIdempotencyKey.length <= 128
+        ? cleanIdempotencyKey
+        : undefined;
 
     const cleanName = typeof customerName === 'string' ? customerName.trim() : '';
     const cleanReg = typeof registrationNumber === 'string' ? registrationNumber.trim().toUpperCase() : '';
@@ -107,6 +132,27 @@ export async function POST(request: NextRequest) {
     if (mode === 'demo') {
       // Explicit development demo mode only (ALLOW_DEMO_MODE=true)
       const store = getDemoStore();
+      const duplicateDemo = store.bookings.find(
+        (b) =>
+          b.registrationNumber === cleanReg &&
+          b.preferredDate === cleanDate &&
+          b.preferredTimeSlot === cleanSlot &&
+          (b.status === 'PENDING' || b.status === 'CONFIRMED'),
+      );
+      if (duplicateDemo) {
+        return NextResponse.json(
+          {
+            success: false,
+            data: { existingBookingCode: duplicateDemo.bookingCode },
+            error: {
+              code: 'DUPLICATE_BOOKING',
+              message: `An active booking (${duplicateDemo.bookingCode}) already exists for ${cleanReg} on ${cleanDate} (${cleanSlot}).`,
+            },
+          },
+          { status: 409 },
+        );
+      }
+
       store.bookings.unshift({
         id: `bk-${Date.now()}`,
         bookingCode,
@@ -140,6 +186,55 @@ export async function POST(request: NextRequest) {
 
     await connectToDatabase();
 
+    if (validIdempotencyKey) {
+      const replayed = await BookingModel.findOne({ idempotencyKey: validIdempotencyKey })
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+        .lean();
+      if (replayed) {
+        return NextResponse.json(
+          {
+            success: true,
+            data: {
+              id: replayed._id.toString(),
+              bookingCode: replayed.bookingCode,
+              status: replayed.status,
+              customerName: replayed.customerName,
+              registrationNumber: replayed.registrationNumber,
+              preferredDate: replayed.preferredDate,
+              preferredTimeSlot: replayed.preferredTimeSlot,
+              isPersisted: true,
+              idempotentReplay: true,
+            },
+            error: null,
+          },
+          { status: 200 },
+        );
+      }
+    }
+
+    const existingActive = await BookingModel.findOne({
+      registrationNumber: cleanReg,
+      preferredDate: cleanDate,
+      preferredTimeSlot: cleanSlot,
+      status: { $in: ['pending', 'confirmed'] },
+    })
+      .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+      .lean();
+
+    if (existingActive) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: { existingBookingCode: existingActive.bookingCode },
+          error: {
+            code: 'DUPLICATE_BOOKING',
+            message: `An active booking (${existingActive.bookingCode}) already exists for ${cleanReg} on ${cleanDate} (${cleanSlot}).`,
+          },
+        },
+        { status: 409 },
+      );
+    }
+
     // Ensure unique booking code
     for (let attempt = 0; attempt < 5; attempt++) {
       const exists = await BookingModel.exists({ bookingCode });
@@ -148,7 +243,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 1. Find or create Customer (normalized 10-digit phone)
-    let customer = await CustomerModel.findOne({ phone: cleanPhone });
+    let customer = await CustomerModel.findOne({ phone: cleanPhone }).maxTimeMS(DB_QUERY_TIMEOUT_MS);
     if (!customer) {
       customer = await CustomerModel.create({
         fullName: cleanName,
@@ -157,7 +252,9 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. Find or create Vehicle
-    let vehicle = await VehicleModel.findOne({ registrationNumber: cleanReg });
+    let vehicle = await VehicleModel.findOne({ registrationNumber: cleanReg }).maxTimeMS(
+      DB_QUERY_TIMEOUT_MS,
+    );
     if (!vehicle) {
       vehicle = await VehicleModel.create({
         customerId: customer._id,
@@ -170,21 +267,53 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. Create Booking
-    const booking = await BookingModel.create({
-      bookingCode,
-      customerId: customer._id,
-      vehicleId: vehicle._id,
-      customerName: cleanName,
-      customerPhone: cleanPhone,
-      registrationNumber: cleanReg,
-      carModel: cleanCarModel,
-      fuelType: normalizedFuel,
-      serviceCategory: cleanService,
-      preferredDate: cleanDate,
-      preferredTimeSlot: cleanSlot,
-      notes: cleanNotes,
-      status: 'pending',
-    });
+    let booking;
+    try {
+      booking = await BookingModel.create({
+        bookingCode,
+        customerId: customer._id,
+        vehicleId: vehicle._id,
+        customerName: cleanName,
+        customerPhone: cleanPhone,
+        registrationNumber: cleanReg,
+        carModel: cleanCarModel,
+        fuelType: normalizedFuel,
+        serviceCategory: cleanService,
+        preferredDate: cleanDate,
+        preferredTimeSlot: cleanSlot,
+        notes: cleanNotes,
+        ...(validIdempotencyKey ? { idempotencyKey: validIdempotencyKey } : {}),
+        status: 'pending',
+      });
+    } catch (createErr: unknown) {
+      const maybeDup = createErr as { code?: number };
+      if (validIdempotencyKey && maybeDup?.code === 11000) {
+        const replayed = await BookingModel.findOne({ idempotencyKey: validIdempotencyKey })
+          .maxTimeMS(DB_QUERY_TIMEOUT_MS)
+          .lean();
+        if (replayed) {
+          return NextResponse.json(
+            {
+              success: true,
+              data: {
+                id: replayed._id.toString(),
+                bookingCode: replayed.bookingCode,
+                status: replayed.status,
+                customerName: replayed.customerName,
+                registrationNumber: replayed.registrationNumber,
+                preferredDate: replayed.preferredDate,
+                preferredTimeSlot: replayed.preferredTimeSlot,
+                isPersisted: true,
+                idempotentReplay: true,
+              },
+              error: null,
+            },
+            { status: 200 },
+          );
+        }
+      }
+      throw createErr;
+    }
 
     return NextResponse.json(
       {
@@ -244,8 +373,9 @@ export async function GET(request: NextRequest) {
         .limit(limit)
         .populate('customerId')
         .populate('vehicleId')
+        .maxTimeMS(DB_QUERY_TIMEOUT_MS)
         .lean(),
-      BookingModel.countDocuments(),
+      BookingModel.countDocuments().maxTimeMS(DB_QUERY_TIMEOUT_MS),
     ]);
 
     return NextResponse.json({

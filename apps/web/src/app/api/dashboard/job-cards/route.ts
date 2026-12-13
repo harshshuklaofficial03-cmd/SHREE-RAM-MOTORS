@@ -14,10 +14,15 @@ export async function GET(request: NextRequest) {
   if ('errorResponse' in auth) return auth.errorResponse;
 
   try {
-    const statusFilter = new URL(request.url).searchParams.get('status') ?? undefined;
+    const searchParams = new URL(request.url).searchParams;
+    const statusFilter = searchParams.get('status') ?? undefined;
+    const page = Number(searchParams.get('page')) || undefined;
+    const limit = Number(searchParams.get('limit')) || undefined;
     const data = await listDashboardJobCards({
       statusFilter,
       role: auth.session.role,
+      page,
+      limit,
     });
     return NextResponse.json({ success: true, data, error: null });
   } catch (err: unknown) {

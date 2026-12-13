@@ -26,11 +26,13 @@ export async function GET(request: NextRequest) {
     const url = new URL(request.url);
     const statusFilter = url.searchParams.get('status') ?? undefined;
     const q = url.searchParams.get('q') ?? undefined;
+    const page = Number(url.searchParams.get('page')) || undefined;
+    const limit = Number(url.searchParams.get('limit')) || undefined;
 
-    const items = await listDashboardBookings({ statusFilter, q });
+    const data = await listDashboardBookings({ statusFilter, q, page, limit });
     return NextResponse.json({
       success: true,
-      data: { items, total: items.length },
+      data,
       error: null,
     });
   } catch (err: unknown) {

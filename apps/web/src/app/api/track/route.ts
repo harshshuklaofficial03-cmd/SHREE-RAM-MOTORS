@@ -5,15 +5,18 @@ import {
   toApiErrorResponse,
 } from '@/lib/db/mongodb';
 import { BookingModel } from '@/lib/db/models/booking.model';
+import { CustomerModel } from '@/lib/db/models/customer.model';
 import { JobCardModel } from '@/lib/db/models/job-card.model';
 import { VehicleModel } from '@/lib/db/models/vehicle.model';
 import { EstimateModel } from '@/lib/db/models/estimate.model';
+void CustomerModel;
 import {
   getBusinessSettings,
   getDemoStore,
   recordAuditLog,
 } from '@/lib/services/workshop-store';
 import type { WorkshopBookingDto, WorkshopJobCardDto } from '@/lib/domain-types';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
 function normalizeLookup(value: string): string {
   return value.replace(/[^A-Z0-9]/gi, '').toUpperCase();
@@ -224,6 +227,19 @@ function formatBookingDto(bk: WorkshopBookingDto) {
 }
 
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const rate = checkRateLimit({
+    key: `public:track:${clientIp}`,
+    limit: 30,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (!rate.allowed) {
+    return rateLimitResponse(
+      rate.retryAfterSeconds,
+      'Too many status lookup attempts. Please wait a few minutes before trying again.',
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();

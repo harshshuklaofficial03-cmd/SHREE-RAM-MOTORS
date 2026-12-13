@@ -4,6 +4,7 @@ import { SESSION_COOKIE_NAME } from '@/lib/auth/session';
 import { authenticateStaffUser, recordAuditLog } from '@/lib/services/workshop-store';
 import { getRoleDisplayLabel } from '@/lib/auth/permissions';
 import { toApiErrorResponse } from '@/lib/db/mongodb';
+import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
 
 function isHttpsRequest(request: NextRequest): boolean {
   const forwardedProto = request.headers.get('x-forwarded-proto');
@@ -14,6 +15,19 @@ function isHttpsRequest(request: NextRequest): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const limit = checkRateLimit({
+    key: `auth:login:${clientIp}`,
+    limit: 20,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!limit.allowed) {
+    return rateLimitResponse(
+      limit.retryAfterSeconds,
+      'Too many sign-in attempts. Please wait a few minutes and try again.',
+    );
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();

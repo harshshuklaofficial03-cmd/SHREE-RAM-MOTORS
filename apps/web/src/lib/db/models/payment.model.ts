@@ -88,5 +88,12 @@ const PaymentSchema = new Schema<IPayment>(
   },
 );
 
+PaymentSchema.index({ invoiceId: 1, paidAt: -1 });
+PaymentSchema.index({ status: 1, paidAt: -1 });
+PaymentSchema.index(
+  { invoiceId: 1, transactionRef: 1 },
+  { partialFilterExpression: { transactionRef: { $type: 'string' } } },
+);
+
 export const PaymentModel: Model<IPayment> =
   mongoose.models.Payment || mongoose.model<IPayment>('Payment', PaymentSchema);

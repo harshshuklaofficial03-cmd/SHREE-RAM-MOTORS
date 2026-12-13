@@ -16,15 +16,18 @@ const ALLOWED_METHODS = new Set<WorkshopPaymentDto['paymentMethod']>([
   'NET_BANKING',
 ]);
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.PAYMENTS_COLLECT);
   if ('errorResponse' in auth) return auth.errorResponse;
 
   try {
-    const items = await listDashboardPayments();
+    const searchParams = new URL(request.url).searchParams;
+    const page = Number(searchParams.get('page')) || undefined;
+    const limit = Number(searchParams.get('limit')) || undefined;
+    const data = await listDashboardPayments({ page, limit });
     return NextResponse.json({
       success: true,
-      data: { items, total: items.length },
+      data,
       error: null,
     });
   } catch (err: unknown) {

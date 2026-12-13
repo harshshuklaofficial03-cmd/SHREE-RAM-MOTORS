@@ -22,11 +22,14 @@ export async function GET(request: NextRequest) {
   if ('errorResponse' in auth) return auth.errorResponse;
 
   try {
-    const q = new URL(request.url).searchParams.get('q') || '';
-    const items = await listDashboardVehicles(q);
+    const searchParams = new URL(request.url).searchParams;
+    const q = searchParams.get('q') || '';
+    const page = Number(searchParams.get('page')) || undefined;
+    const limit = Number(searchParams.get('limit')) || undefined;
+    const data = await listDashboardVehicles(q, { page, limit });
     return NextResponse.json({
       success: true,
-      data: { items, total: items.length },
+      data,
       error: null,
     });
   } catch (err: unknown) {

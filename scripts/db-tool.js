@@ -10,35 +10,85 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const dns = require('dns');
 const mongoose = require('mongoose');
 
-// Prefer apps/web/.env.local (Next.js runtime source), fallback to root .env.local
-function loadEnv() {
-  const envPaths = [
-    path.join(__dirname, '..', 'apps', 'web', '.env.local'),
-    path.join(__dirname, '..', '.env.local'),
-  ];
-  for (const envPath of envPaths) {
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, 'utf8');
-      content.split(/\r?\n/).forEach((line) => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-          const eq = trimmed.indexOf('=');
-          if (eq > 0) {
-            const key = trimmed.slice(0, eq).trim();
-            const val = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
-            if (!(key in process.env) || !process.env[key]) {
-              process.env[key] = val;
-            }
-          }
-        }
-      });
-    }
+if (typeof dns.getServers === 'function' && typeof dns.setServers === 'function') {
+  const servers = dns.getServers();
+  if (servers.length > 0 && servers.every((s) => s === '127.0.0.1' || s === '::1')) {
+    dns.setServers(['1.1.1.1', '8.8.8.8']);
   }
 }
 
-loadEnv();
+// Prefer apps/web/.env.local (Next.js runtime source), fallback to root .env.local
+function parseEnvFile(envPath) {
+  const entries = {};
+  if (!fs.existsSync(envPath)) return null;
+  const content = fs.readFileSync(envPath, 'utf8').replace(/^\uFEFF/, '');
+  content.split(/\r?\n/).forEach((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) return;
+    const normalized = trimmed.startsWith('export ') ? trimmed.slice(7).trim() : trimmed;
+    const eq = normalized.indexOf('=');
+    if (eq > 0) {
+      const key = normalized.slice(0, eq).trim();
+      const rawVal = normalized.slice(eq + 1).trim();
+      const matchedQuote = rawVal.match(/^(['"])([\s\S]*)\1$/);
+      const val = matchedQuote ? matchedQuote[2] : rawVal;
+      entries[key] = val;
+    }
+  });
+  return entries;
+}
+
+function loadEnv() {
+  const webEnvPath = path.join(__dirname, '..', 'apps', 'web', '.env.local');
+  const rootEnvPath = path.join(__dirname, '..', '.env.local');
+  const preExistingShellMongo = Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim());
+
+  const webEntries = parseEnvFile(webEnvPath);
+  const rootEntries = parseEnvFile(rootEnvPath);
+
+  const mongoSource = preExistingShellMongo
+    ? 'process.env (shell override)'
+    : webEntries && webEntries.MONGODB_URI
+      ? 'apps/web/.env.local'
+      : rootEntries && rootEntries.MONGODB_URI
+        ? '.env.local (root)'
+        : 'none';
+
+  for (const entries of [webEntries, rootEntries]) {
+    if (!entries) continue;
+    for (const [key, val] of Object.entries(entries)) {
+      if (!(key in process.env) || !process.env[key]) {
+        process.env[key] = val;
+      }
+    }
+  }
+
+  return {
+    mongoSource,
+    preExistingShellMongo,
+    hasWebEnv: Boolean(webEntries),
+    hasRootEnv: Boolean(rootEntries),
+    mongoMismatch: Boolean(
+      webEntries &&
+        rootEntries &&
+        webEntries.MONGODB_URI &&
+        rootEntries.MONGODB_URI &&
+        webEntries.MONGODB_URI !== rootEntries.MONGODB_URI,
+    ),
+    authSecretMismatch: Boolean(
+      webEntries &&
+        rootEntries &&
+        webEntries.AUTH_SECRET &&
+        rootEntries.AUTH_SECRET &&
+        webEntries.AUTH_SECRET !== rootEntries.AUTH_SECRET,
+    ),
+  };
+}
+
+const envDiagnostics = loadEnv();
 
 function hashPassword(password) {
   return new Promise((resolve, reject) => {
@@ -54,6 +104,68 @@ function maskMongoUri(uri) {
   return uri.replace(/\/\/([^@]+)@/, '//****:****@');
 }
 
+function hasUriPlaceholder(uri) {
+  return /<(?:db_)?password>|<user(?:name)?>|<cluster(?:_url)?>|<dbname>/i.test(uri);
+}
+
+function hasDatabasePath(uri) {
+  const withoutQuery = uri.split('?')[0] || '';
+  const afterProtocol = withoutQuery.replace(/^mongodb(?:\+srv)?:\/\//i, '');
+  const slashIdx = afterProtocol.indexOf('/');
+  return slashIdx !== -1 && afterProtocol.slice(slashIdx + 1).trim().length > 0;
+}
+
+function validateMongoUriStructure(uri) {
+  const issues = [];
+  const warnings = [];
+  let scheme = 'unknown';
+  let dbPath = '(none)';
+
+  try {
+    const mod = require('mongodb-connection-string-url');
+    const ConnectionString = mod.default || mod;
+    const cs = new ConnectionString(uri);
+    scheme = cs.isSRV ? 'mongodb+srv' : 'mongodb';
+    dbPath = cs.pathname && cs.pathname !== '/' ? cs.pathname.slice(1) : '(none/default test)';
+
+    if (!cs.username || !cs.password) {
+      issues.push('URI is missing a database username or password.');
+    }
+    if (cs.username && cs.username.includes('@')) {
+      warnings.push(
+        'Database username contains "@". Ensure you are using your MongoDB Atlas Database Access username (not your Atlas account login email).',
+      );
+    }
+    if (cs.password && /^\s|\s$/.test(cs.password)) {
+      issues.push('Decoded MongoDB password starts or ends with whitespace.');
+    }
+    if (/%(?![0-9A-Fa-f]{2})/.test(uri)) {
+      issues.push('URI contains an unescaped "%" character; encode literal "%" as "%25".');
+    }
+
+    const isAtlasHost = cs.hosts.some((h) => h.includes('.mongodb.net'));
+    const tlsEnabled =
+      cs.searchParams.get('ssl') === 'true' ||
+      cs.searchParams.get('tls') === 'true' ||
+      cs.isSRV;
+    if (isAtlasHost && !tlsEnabled) {
+      issues.push('TLS/SSL must be enabled (?ssl=true or ?tls=true) for MongoDB Atlas.');
+    }
+    if (!cs.isSRV && isAtlasHost && !cs.searchParams.get('authSource')) {
+      warnings.push('Standard mongodb:// Atlas URI is missing authSource=admin.');
+    }
+    if (!cs.isSRV && isAtlasHost && !cs.searchParams.get('replicaSet')) {
+      warnings.push('Standard mongodb:// Atlas URI is missing replicaSet parameter.');
+    }
+  } catch (err) {
+    issues.push(
+      `Invalid MongoDB URI format (${err instanceof Error ? err.message.replace(/\/\/[^@]+@/, '//****:****@') : 'parse error'}).`,
+    );
+  }
+
+  return { issues, warnings, scheme, dbPath };
+}
+
 async function run() {
   const command = process.argv[2] || 'test';
   const uri = (process.env.MONGODB_URI || '').trim();
@@ -61,21 +173,63 @@ async function run() {
   console.log('───────────────────────────────────────────────────────');
   console.log('Shree Ram Motors — MongoDB Atlas Diagnostic Tool');
   console.log('───────────────────────────────────────────────────────');
+  console.log(`Env source: MONGODB_URI loaded from ${envDiagnostics.mongoSource}`);
 
-  if (!uri || !/^mongodb(\+srv)?:\/\/.+/i.test(uri)) {
-    console.error('❌ Status: MONGODB_URI is missing or empty in apps/web/.env.local.');
-    console.error('   Stopping database-dependent operation cleanly.');
+  if (envDiagnostics.preExistingShellMongo) {
+    console.warn(
+      '⚠️ Warning: MONGODB_URI was already set in your shell environment and takes precedence over .env.local.',
+    );
+  }
+  if (envDiagnostics.mongoMismatch) {
+    console.warn(
+      '⚠️ Warning: MONGODB_URI differs between apps/web/.env.local and root .env.local (using apps/web/.env.local). Keep both files synchronized.',
+    );
+  }
+  if (envDiagnostics.authSecretMismatch) {
+    console.warn(
+      '⚠️ Warning: AUTH_SECRET differs between apps/web/.env.local and root .env.local. Keep both files synchronized.',
+    );
+  }
+
+  if (!uri || !/^mongodb(\+srv)?:\/\/.+/i.test(uri) || hasUriPlaceholder(uri)) {
+    const isPlaceholder = Boolean(uri && hasUriPlaceholder(uri));
+    console.error(
+      isPlaceholder
+        ? '❌ Status: MONGODB_URI still contains an unreplaced placeholder (such as <db_password>).'
+        : '❌ Status: MONGODB_URI is missing or empty in apps/web/.env.local.',
+    );
+    console.error('   Stopping database-dependent operation cleanly without attempting placeholder auth.');
     console.error('\nTo connect MongoDB Atlas:');
     console.error('1. Open apps/web/.env.local (and keep root .env.local in sync for CLI scripts)');
     console.error(
-      '2. Set MONGODB_URI=mongodb+srv://<username>:<url-encoded-password>@<cluster>.mongodb.net/shree_ram_motors?retryWrites=true&w=majority',
+      '2. Replace <db_password> with your real URL-encoded Atlas user password (encode @ # : / ? % if needed)',
     );
-    console.error('3. Whitelist your machine IP in MongoDB Atlas Network Access');
-    console.error('4. Re-run: node scripts/db-tool.js test\n');
+    console.error(
+      '3. Include the database name /shree_ram_motors before "?" (for example: .../shree_ram_motors?ssl=true&replicaSet=...&authSource=admin)',
+    );
+    console.error('4. Ensure your current IP is allowed in MongoDB Atlas Network Access');
+    console.error('5. Re-run: node scripts/db-tool.js test\n');
     process.exit(1);
   }
 
-  console.log(`Connecting to: ${maskMongoUri(uri)}`);
+  const uriCheck = validateMongoUriStructure(uri);
+  for (const w of uriCheck.warnings) {
+    console.warn(`⚠️ Notice: ${w}`);
+  }
+  if (uriCheck.issues.length > 0) {
+    for (const issue of uriCheck.issues) {
+      console.error(`❌ URI Configuration Issue: ${issue}`);
+    }
+    process.exit(1);
+  }
+
+  if (!hasDatabasePath(uri)) {
+    console.warn(
+      '⚠️ Notice: MONGODB_URI omits a database path before "?". MongoDB defaults to "test". Recommend adding /shree_ram_motors before "?".',
+    );
+  }
+
+  console.log(`Connecting (${uriCheck.scheme}, db=${uriCheck.dbPath}) to: ${maskMongoUri(uri)}`);
 
   try {
     await mongoose.connect(uri, {
@@ -272,7 +426,50 @@ async function run() {
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    const reasonErrors = [];
+    if (err && typeof err === 'object' && err.reason && err.reason.servers) {
+      for (const [hostKey, desc] of err.reason.servers.entries()) {
+        if (desc && desc.error && desc.error.message) {
+          reasonErrors.push(`${hostKey}: ${desc.error.message}`);
+        }
+      }
+    }
+    const combined = `${msg} ${reasonErrors.join(' ')}`;
     console.error('❌ MongoDB Connection / Operation Error:', msg);
+    if (reasonErrors.length > 0) {
+      console.error('   Underlying server error:', reasonErrors[0]);
+    }
+    if (/tlsv1 alert internal error|alert number 80/i.test(combined)) {
+      console.error('\nNetwork / TLS Rejection Steps (MongoDB Atlas):');
+      console.error(
+        '1. Your current public IP is being rejected at TLS handshake (TLS alert 80). Open MongoDB Atlas -> Security -> Network Access and click "Add Current IP Address" (dynamic ISP IPs often rotate).',
+      );
+      console.error(
+        '2. Also confirm in MongoDB Atlas -> Clusters that your cluster is Active and NOT Paused.',
+      );
+      console.error('3. Wait ~30-60 seconds for Atlas Network Access changes to propagate, then re-run.');
+    } else if (/ENOTFOUND|ECONNREFUSED|querySrv/i.test(combined)) {
+      console.error('\nNetwork / DNS Lookup Steps:');
+      console.error(
+        '1. Check internet connectivity / DNS resolution for Atlas shard hosts.',
+      );
+      console.error(
+        '2. If testing inside a restricted sandbox/offline environment, run from a networked shell.',
+      );
+    }
+    if (/bad auth|authentication failed|auth/i.test(combined)) {
+      console.error('\nAuthentication Troubleshooting Steps (Atlas Database Access):');
+      console.error(
+        '1. Open MongoDB Atlas -> Security -> Database Access and verify the exact Database Username (not your Atlas email).',
+      );
+      console.error(
+        '2. Reset/Edit that Database User password (recommend alphanumeric-only 20+ chars via Autogenerate Secure Password).',
+      );
+      console.error(
+        '3. Update BOTH apps/web/.env.local and .env.local identically, preserving mongodb://.../?ssl=true&replicaSet=atlas-l6rzun-shard-0&authSource=admin and adding /shree_ram_motors before "?".',
+      );
+      console.error('4. Wait ~60 seconds for Atlas to deploy user credential changes, then re-run: node scripts/db-tool.js test');
+    }
     process.exitCode = 1;
   } finally {
     if (mongoose.connection.readyState !== 0) {

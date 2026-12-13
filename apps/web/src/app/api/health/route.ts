@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   connectToDatabase,
+  hasUriPlaceholder,
   isDemoModeEnabled,
   isMongoConfigured,
 } from '@/lib/db/mongodb';
@@ -8,8 +9,10 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  const startedAt = Date.now();
   const configured = isMongoConfigured();
   const demoMode = isDemoModeEnabled();
+  const rawUri = process.env.MONGODB_URI?.trim() || '';
 
   if (!configured) {
     if (demoMode) {
@@ -18,10 +21,15 @@ export async function GET() {
         database: 'demo',
         connected: false,
         demoMode: true,
+        latencyMs: Date.now() - startedAt,
         message: 'Running in explicit non-production development demo mode (ALLOW_DEMO_MODE=true).',
         timestamp: new Date().toISOString(),
       });
     }
+
+    const message = hasUriPlaceholder(rawUri)
+      ? 'MONGODB_URI contains an unreplaced <db_password> placeholder.'
+      : 'MONGODB_URI is not configured in environment variables.';
 
     return NextResponse.json(
       {
@@ -29,7 +37,8 @@ export async function GET() {
         database: 'mongodb',
         connected: false,
         demoMode: false,
-        message: 'MONGODB_URI is not configured in environment variables.',
+        latencyMs: Date.now() - startedAt,
+        message,
         timestamp: new Date().toISOString(),
       },
       { status: 503 },
@@ -52,6 +61,7 @@ export async function GET() {
         connected: isConnected,
         demoMode: false,
         readyState,
+        latencyMs: Date.now() - startedAt,
         timestamp: new Date().toISOString(),
       },
       { status: isConnected ? 200 : 503 },
@@ -64,6 +74,7 @@ export async function GET() {
         database: 'mongodb',
         connected: false,
         demoMode: false,
+        latencyMs: Date.now() - startedAt,
         error: message,
         timestamp: new Date().toISOString(),
       },

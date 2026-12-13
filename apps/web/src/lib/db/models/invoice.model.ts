@@ -175,5 +175,9 @@ const InvoiceSchema = new Schema<IInvoice>(
   },
 );
 
+InvoiceSchema.index({ status: 1, createdAt: -1 });
+InvoiceSchema.index({ customerId: 1, createdAt: -1 });
+InvoiceSchema.index({ discountApprovalStatus: 1, status: 1 });
+
 export const InvoiceModel: Model<IInvoice> =
   mongoose.models.Invoice || mongoose.model<IInvoice>('Invoice', InvoiceSchema);

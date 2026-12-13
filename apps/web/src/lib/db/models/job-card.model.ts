@@ -218,5 +218,9 @@ const JobCardSchema = new Schema<IJobCard>(
   },
 );
 
+JobCardSchema.index({ status: 1, updatedAt: -1 });
+JobCardSchema.index({ registrationNumber: 1, createdAt: -1 });
+JobCardSchema.index({ assignedSupervisorId: 1, status: 1 });
+
 export const JobCardModel: Model<IJobCard> =
   mongoose.models.JobCard || mongoose.model<IJobCard>('JobCard', JobCardSchema);
