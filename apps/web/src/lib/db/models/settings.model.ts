@@ -14,6 +14,7 @@ export interface IBusinessSettings {
   workshopName: string;
   address: string;
   phone: string;
+  secondaryPhone?: string;
   email: string;
   operatingHours: string;
   fridayNote: string;
@@ -21,6 +22,7 @@ export interface IBusinessSettings {
   gstRatePercent: number;
   gstin: string;
   invoicePrefix: string;
+  billingSerial?: number;
   invoiceTerms: string;
   managerMaxDiscountPercent: number;
   managerMaxDiscountPaise: number;
@@ -52,13 +54,15 @@ const BusinessSettingsSchema = new Schema<IBusinessSettings>(
       default:
         '24, Phaphamau, Prayagraj Pratapgarh Road, Shantipuram, Prayagraj, Uttar Pradesh - 211013',
     },
-    phone: { type: String, default: '' },
+    phone: { type: String, default: '+91 9452142157' },
+    secondaryPhone: { type: String, default: '+91 9838346562' },
     email: { type: String, default: 'contact@shreerammotors.in' },
     operatingHours: { type: String, default: 'Mon – Thu, Sat – Sun: 10:00 AM – 06:30 PM' },
     fridayNote: { type: String, default: 'Friday: Closed (Prior Appointment Only)' },
     gstEnabled: { type: Boolean, default: true },
     gstRatePercent: { type: Number, default: 18, min: 0, max: 28 },
     gstin: { type: String, default: '' },
+    billingSerial: { type: Number },
     invoicePrefix: { type: String, default: 'INV-2026-' },
     invoiceTerms: {
       type: String,

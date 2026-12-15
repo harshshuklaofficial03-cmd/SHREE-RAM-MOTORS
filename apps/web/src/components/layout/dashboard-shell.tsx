@@ -25,8 +25,8 @@ function AccessDeniedBanner() {
         <div>
           <p className="font-bold text-red-900">Restricted Admin Route Blocked</p>
           <p className="mt-0.5 text-red-800">
-            Confidential profitability, supplier payments, staff salaries, permission controls,
-            tax settings, and audit logs require Admin (Owner) privileges.
+            Admin Console, financial profitability, supplier payments, staff salaries, permission
+            controls, tax settings, and audit logs require Admin (Owner) privileges.
           </p>
         </div>
       </div>
@@ -52,7 +52,10 @@ export function DashboardShell({
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const isLoginRoute = pathname === '/dashboard/login';
+  const isLoginRoute =
+    pathname === '/dashboard/login' ||
+    pathname === '/admin/login' ||
+    pathname === '/supervisor/login';
 
   if (isLoginRoute) {
     return <RoleProvider initialUser={initialUser}>{children}</RoleProvider>;

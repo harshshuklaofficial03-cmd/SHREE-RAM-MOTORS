@@ -49,7 +49,21 @@ interface TrackedServiceResult {
   complaintSummary?: string;
   inspectionSummary?: string;
   estimateStatus: 'none' | 'sent' | 'approved' | 'rejected';
+  approvalLinkRequired?: boolean;
+  serviceHistory?: Array<{
+    jobCardNumber: string;
+    status: string;
+    date: string;
+    odometerKm: number | null;
+    replacedParts: string[];
+    invoiceNumber: string | null;
+  }>;
+  nextServiceDue?: {
+    dueDate: string;
+    dueOdometerKm: number | null;
+  } | null;
   estimateSummary?: {
+    discountPaise?: number;
     partsTotalPaise: number;
     laborTotalPaise: number;
     gstRatePercent: number;
@@ -368,6 +382,12 @@ function TrackServiceContent() {
                       {copy.track.bayLabel}: <strong className="text-[#10243A]">{result.bayLabel}</strong>
                     </span>
                   )}
+                  {result.nextServiceDue && (
+                    <span className="text-[#64748B] block">
+                      Next Service: <strong className="text-[#10243A]">{result.nextServiceDue.dueDate}</strong>
+                      {result.nextServiceDue.dueOdometerKm ? ` (${result.nextServiceDue.dueOdometerKm} km)` : ''}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -461,14 +481,14 @@ function TrackServiceContent() {
                     {result.estimateStatus === 'sent' && (
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="warning">{copy.track.estPendingMsg}</Badge>
-                        <Button
+                        {result.approvalLinkRequired ? <span>{lang === 'hi' ? '??????? ?? ???? ??? ???? ??????' : 'Open the approval link sent by the workshop.'}</span> : <Button
                           size="sm"
                           variant="accent"
                           isLoading={decisionBusy}
                           onClick={() => performLookup(code, phone, 'APPROVE_ESTIMATE')}
                         >
                           {copy.track.estApproveBtn}
-                        </Button>
+                        </Button>}
                       </div>
                     )}
                   </div>
@@ -525,6 +545,10 @@ function TrackServiceContent() {
                         {formatPaise(result.estimateSummary.gstPaise)}
                       </span>
                     </div>
+                    {!!result.estimateSummary.discountPaise && <div className="flex justify-between text-[#64748B]">
+                      <span>{lang === 'hi' ? '???' : 'Discount'}</span>
+                      <span>?{formatPaise(result.estimateSummary.discountPaise)}</span>
+                    </div>}
                     <div className="flex justify-between text-sm font-extrabold text-[#10243A] pt-2 border-t border-[#E2E8F0]">
                       <span>{copy.track.estGrandTotal}</span>
                       <span className="font-mono tabular-nums">

@@ -13,6 +13,10 @@ const crypto = require('crypto');
 const dns = require('dns');
 const mongoose = require('mongoose');
 
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
+
 if (typeof dns.getServers === 'function' && typeof dns.setServers === 'function') {
   const servers = dns.getServers();
   if (servers.length > 0 && servers.every((s) => s === '127.0.0.1' || s === '::1')) {
@@ -423,6 +427,74 @@ async function run() {
       await TestModel.findByIdAndDelete(doc._id);
       console.log('✅ Cleanup verified. Test document removed.');
       console.log('🎉 Full database read/write integrity verified.');
+    } else if (command === 'reset-password') {
+      const targetEmail = (process.argv[3] || '').trim().toLowerCase();
+      if (!targetEmail) {
+        console.error('❌ Usage: node scripts/db-tool.js reset-password <email>');
+        process.exitCode = 1;
+        return;
+      }
+
+      const promptMasked = (question) =>
+        new Promise((resolve) => {
+          process.stdout.write(question);
+          const stdin = process.stdin;
+          const wasRaw = stdin.isRaw;
+          if (stdin.isTTY) stdin.setRawMode(true);
+          stdin.resume();
+          stdin.setEncoding('utf8');
+          let value = '';
+          const onData = (chunk) => {
+            for (const ch of chunk) {
+              if (ch === '\r' || ch === '\n' || ch === '\u0004') {
+                if (stdin.isTTY) stdin.setRawMode(Boolean(wasRaw));
+                stdin.pause();
+                stdin.removeListener('data', onData);
+                process.stdout.write('\n');
+                resolve(value);
+                return;
+              } else if (ch === '\u0003') {
+                if (stdin.isTTY) stdin.setRawMode(Boolean(wasRaw));
+                process.stdout.write('\n');
+                process.exit(1);
+              } else if (ch === '\u007f' || ch === '\b') {
+                if (value.length > 0) {
+                  value = value.slice(0, -1);
+                  process.stdout.write('\b \b');
+                }
+              } else {
+                value += ch;
+                process.stdout.write('*');
+              }
+            }
+          };
+          stdin.on('data', onData);
+        });
+
+      const newPassword = (await promptMasked(`Enter new password for ${targetEmail} (min 8 chars): `)).trim();
+      if (newPassword.length < 8) {
+        console.error('❌ Password must be at least 8 characters.');
+        process.exitCode = 1;
+        return;
+      }
+      const confirmPassword = (await promptMasked(`Confirm new password for ${targetEmail}: `)).trim();
+      if (newPassword !== confirmPassword) {
+        console.error('❌ Passwords do not match.');
+        process.exitCode = 1;
+        return;
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+      const result = await mongoose.connection.db
+        .collection('users')
+        .updateOne({ email: targetEmail }, { $set: { passwordHash, updatedAt: new Date() } });
+
+      if (result.matchedCount === 0) {
+        console.error(`❌ No user found with email: ${targetEmail}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log(`✅ Password hash updated for ${targetEmail}.`);
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

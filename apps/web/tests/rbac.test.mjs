@@ -101,11 +101,18 @@ test('Route access guard blocks confidential routes for Manager and permits them
 
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard'), true);
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard/job-cards'), true);
+  assert.equal(canRoleAccessPath('SUPERVISOR', '/supervisor'), true);
+  assert.equal(canRoleAccessPath('SUPERVISOR', '/admin/login'), true);
+  assert.equal(canRoleAccessPath('SUPERVISOR', '/admin'), false);
+  assert.equal(canRoleAccessPath('SUPERVISOR', '/admin/expenses'), false);
+  assert.equal(canRoleAccessPath('SUPERVISOR', '/owner'), false);
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard/expenses'), false);
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard/team'), false);
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard/settings'), false);
   assert.equal(canRoleAccessPath('SUPERVISOR', '/dashboard/audit-logs'), false);
 
+  assert.equal(canRoleAccessPath('OWNER', '/admin'), true);
+  assert.equal(canRoleAccessPath('OWNER', '/supervisor'), true);
   assert.equal(canRoleAccessPath('OWNER', '/dashboard/expenses'), true);
   assert.equal(canRoleAccessPath('OWNER', '/dashboard/team'), true);
   assert.equal(canRoleAccessPath('OWNER', '/dashboard/settings'), true);

@@ -42,10 +42,12 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const { user, isAdmin, can, logout } = useRole();
 
+  const overviewHref = isAdmin ? '/admin' : '/supervisor';
+
   const operationsNav: NavItem[] = [
     {
       label: isAdmin ? 'Business Overview' : 'Workshop Floor Today',
-      href: '/dashboard',
+      href: overviewHref,
       icon: LayoutDashboard,
     },
     {
@@ -132,8 +134,8 @@ export function DashboardSidebar({
   const renderLink = (item: NavItem) => {
     const Icon = item.icon;
     const isActive =
-      item.href === '/dashboard'
-        ? pathname === '/dashboard'
+      item.href === overviewHref
+        ? pathname === '/admin' || pathname === '/supervisor' || pathname === '/dashboard'
         : pathname === item.href || pathname.startsWith(`${item.href}/`);
 
     return (
@@ -172,7 +174,7 @@ export function DashboardSidebar({
         )}
       >
         <div className="px-4 py-4 border-b border-[#1E293B] flex items-center justify-between gap-2">
-          <Link href="/dashboard" className="min-w-0">
+          <Link href={overviewHref} className="min-w-0">
             <div className="text-sm font-extrabold tracking-tight text-white">
               SHREE RAM <span className="text-[#EA580C]">MOTORS</span>
             </div>

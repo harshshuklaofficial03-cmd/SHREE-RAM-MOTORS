@@ -18,10 +18,10 @@ import {
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatDate, formatPaise } from '@/lib/utils';
-import type { MockPayment } from '@/lib/mock-data';
+import type { WorkshopPaymentDto } from '@/lib/domain-types';
 
 export function PaymentsClient() {
-  const [payments, setPayments] = useState<MockPayment[]>([]);
+  const [payments, setPayments] = useState<WorkshopPaymentDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -100,12 +100,12 @@ export function PaymentsClient() {
         <KpiCard label="Recorded Settlements" value={payments.length} icon={CreditCard} />
         <KpiCard
           label="UPI Counter Collections"
-          value={payments.filter((p) => p.paymentMethod === 'UPI').length}
+          value={payments.filter((p) => p.status === 'SUCCESS' && p.paymentMethod === 'UPI').length}
           tone="success"
         />
         <KpiCard
           label="Cash / Card Settlements"
-          value={payments.filter((p) => p.paymentMethod !== 'UPI').length}
+          value={payments.filter((p) => p.status === 'SUCCESS' && p.paymentMethod !== 'UPI').length}
         />
       </div>
 
@@ -148,11 +148,11 @@ export function PaymentsClient() {
                     </div>
                   </TableCell>
                   <TableCell className="font-bold text-[#0F172A] tabular-nums">
-                    {formatPaise(p.amountPaise)}
+                    {p.status === 'REFUNDED' ? '?' : ''}{formatPaise(p.amountPaise)}
                   </TableCell>
                   <TableCell>{formatDate(p.paidAt)}</TableCell>
                   <TableCell>
-                    <Badge variant="success">{p.status}</Badge>
+                    <Badge variant={p.status === 'REFUNDED' ? 'warning' : 'success'}>{p.status}</Badge>
                   </TableCell>
                 </TableRow>
               ))}

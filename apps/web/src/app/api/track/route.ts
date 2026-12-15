@@ -9,6 +9,7 @@ import { CustomerModel } from '@/lib/db/models/customer.model';
 import { JobCardModel } from '@/lib/db/models/job-card.model';
 import { VehicleModel } from '@/lib/db/models/vehicle.model';
 import { EstimateModel } from '@/lib/db/models/estimate.model';
+import { InvoiceModel } from '@/lib/db/models/invoice.model';
 void CustomerModel;
 import {
   getBusinessSettings,
@@ -17,6 +18,76 @@ import {
 } from '@/lib/services/workshop-store';
 import type { WorkshopBookingDto, WorkshopJobCardDto } from '@/lib/domain-types';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/lib/rate-limit';
+
+function getServiceIntervalConfig(serviceCategory?: string, carModel?: string): { months: number; km: number } {
+  const cat = (serviceCategory || '').toLowerCase();
+  const model = (carModel || '').toLowerCase();
+  if (cat.includes('ac') || cat.includes('battery') || cat.includes('electrical')) {
+    return { months: 12, km: 15000 };
+  }
+  if (model.includes('diesel') || model.includes('bolero') || model.includes('innova') || model.includes('ertiga')) {
+    return { months: 6, km: 7500 };
+  }
+  return { months: 6, km: 10000 };
+}
+
+async function getVehicleServiceHistoryAndReminder(
+  registrationNumber: string,
+  phoneDigits: string,
+  serviceCategory?: string,
+  carModel?: string,
+) {
+  const normReg = normalizeLookup(registrationNumber);
+  if (!normReg) return { serviceHistory: [], nextServiceDue: null };
+
+  const allJobs = await JobCardModel.find({})
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean();
+  const customerJobs = allJobs.filter(
+    (j) =>
+      normalizeLookup(j.registrationNumber || '') === normReg &&
+      phonesMatch(j.customerPhone || '', phoneDigits),
+  );
+
+  if (customerJobs.length === 0) {
+    return { serviceHistory: [], nextServiceDue: null };
+  }
+
+  const jobIds = customerJobs.map((j) => j._id);
+  const invoices = await InvoiceModel.find({
+    jobCardId: { $in: jobIds },
+    status: { $in: ['issued', 'paid', 'overdue'] },
+  }).lean();
+  const invByJob = new Map(invoices.map((i) => [String(i.jobCardId), i]));
+
+  const serviceHistory = customerJobs.map((j) => {
+    const inv = invByJob.get(j._id.toString());
+    const replacedParts = (inv?.items || [])
+      .filter((item) => !item.isLabor)
+      .map((item) => item.description)
+      .filter(Boolean);
+    return {
+      jobCardNumber: j.jobCardNumber,
+      status: j.status,
+      date: (j.updatedAt || j.createdAt || new Date()).toISOString().slice(0, 10),
+      odometerKm: j.odometerIn || null,
+      replacedParts,
+      invoiceNumber: inv?.invoiceNumber || null,
+    };
+  });
+
+  const latest = customerJobs.find((j) => j.status === 'delivered' || j.status === 'completed') || customerJobs[0];
+  const interval = getServiceIntervalConfig(serviceCategory, carModel);
+  const baseDate = new Date(latest?.updatedAt || latest?.createdAt || new Date());
+  baseDate.setMonth(baseDate.getMonth() + interval.months);
+  const nextServiceDue = {
+    dueDate: baseDate.toISOString().slice(0, 10),
+    dueOdometerKm: latest?.odometerIn ? latest.odometerIn + interval.km : null,
+  };
+
+  return { serviceHistory, nextServiceDue };
+}
 
 function normalizeLookup(value: string): string {
   return value.replace(/[^A-Z0-9]/gi, '').toUpperCase();
@@ -327,58 +398,17 @@ export async function POST(request: NextRequest) {
           createdAt: -1,
         });
 
-        const effectiveEstimateStatus =
-          estimateDoc?.status || mongoJobCard.estimateStatus || 'none';
-
-        if (
-          (action === 'APPROVE_ESTIMATE' || action === 'REJECT_ESTIMATE') &&
-          effectiveEstimateStatus === 'sent'
-        ) {
-          const nextDecision = action === 'APPROVE_ESTIMATE' ? 'approved' : 'rejected';
-          if (estimateDoc) {
-            estimateDoc.status = nextDecision;
-            await estimateDoc.save();
-          }
-          mongoJobCard.estimateStatus = nextDecision;
-          await mongoJobCard.save();
-
-          await recordAuditLog({
-            actor: {
-              userId: 'customer-self-service',
-              email: 'customer-track@shreerammotors.in',
-              fullName: 'Verified Customer',
-              role: 'SUPERVISOR',
-            },
-            action:
-              action === 'APPROVE_ESTIMATE'
-                ? 'CUSTOMER_ESTIMATE_APPROVED'
-                : 'CUSTOMER_ESTIMATE_REJECTED',
-            resourceType: 'JobCard',
-            resourceId: mongoJobCard.jobCardNumber,
-            summary: `Customer verified via mobile digits ${phoneDigits.slice(-4)} and ${
-              action === 'APPROVE_ESTIMATE' ? 'approved' : 'declined'
-            } estimate on ${mongoJobCard.jobCardNumber}.`,
-          });
+        if (action === 'APPROVE_ESTIMATE' || action === 'REJECT_ESTIMATE') {
+          return NextResponse.json({ success: false, error: {
+            code: 'APPROVAL_LINK_REQUIRED', message: 'Use the approval link for the current repair estimate.',
+          } }, { status: 409 });
         }
 
-        const statusKey =
-          JOB_DB_STATUS_TO_KEY[mongoJobCard.status] || mongoJobCard.status.toUpperCase();
+        const statusKey = JOB_DB_STATUS_TO_KEY[mongoJobCard.status] || mongoJobCard.status.toUpperCase();
         const meta = JOB_STATUS_META[statusKey] || JOB_STATUS_META.INSPECTION!;
-
-        const partsItems = mongoJobCard.items.filter((i) => !i.isLabor);
-        const laborItems = mongoJobCard.items.filter((i) => i.isLabor);
-        const partsTotalPaise = partsItems.reduce(
-          (s, i) => s + i.unitPricePaise * i.quantity,
-          0,
-        );
-        const laborTotalPaise = laborItems.reduce(
-          (s, i) => s + i.unitPricePaise * i.quantity,
-          0,
-        );
-        const subtotal = partsTotalPaise + laborTotalPaise;
-        const gstPaise = settings.gstEnabled
-          ? Math.round(subtotal * (settings.gstRatePercent / 100))
-          : 0;
+        const quote = estimateDoc && estimateDoc.status !== 'draft' ? estimateDoc : null;
+        const partsTotalPaise = quote?.items.filter(i => !i.isLabor).reduce((sum, i) => sum + i.quantity * i.unitPricePaise, 0) || 0;
+        const laborTotalPaise = quote?.items.filter(i => i.isLabor).reduce((sum, i) => sum + i.quantity * i.unitPricePaise, 0) || 0;
 
         return NextResponse.json({
           success: true,
@@ -406,23 +436,19 @@ export async function POST(request: NextRequest) {
             odometerIn: mongoJobCard.odometerIn,
             complaintSummary: mongoJobCard.complaintNotes || '',
             inspectionSummary: mongoJobCard.diagnosisNotes || '',
-            estimateStatus: estimateDoc?.status || mongoJobCard.estimateStatus || 'none',
-            estimateSummary:
-              subtotal > 0
-                ? {
-                    partsTotalPaise,
-                    laborTotalPaise,
-                    gstRatePercent: settings.gstEnabled ? settings.gstRatePercent : 0,
-                    gstPaise,
-                    grandTotalPaise: subtotal + gstPaise,
-                    lineItems: mongoJobCard.items.map((item) => ({
-                      name: item.description,
-                      kind: item.isLabor ? 'labor' : 'part',
-                      quantityOrHours: String(item.quantity),
-                      amountPaise: item.unitPricePaise * item.quantity,
-                    })),
-                  }
-                : null,
+            estimateStatus: quote?.status || 'none',
+            approvalLinkRequired: true,
+            estimateSummary: quote ? {
+              partsTotalPaise, laborTotalPaise,
+              discountPaise: quote.discountPaise || 0,
+              gstRatePercent: quote.gstRatePercent ?? (settings.gstEnabled ? settings.gstRatePercent : 0),
+              gstPaise: quote.taxAmountPaise, grandTotalPaise: quote.totalAmountPaise,
+              lineItems: quote.items.map(item => ({
+                name: item.description, kind: item.isLabor ? 'labor' : 'part',
+                quantityOrHours: String(item.hours || item.quantity),
+                amountPaise: item.quantity * item.unitPricePaise,
+              })),
+            } : null,
           },
           error: null,
         });
@@ -455,9 +481,16 @@ export async function POST(request: NextRequest) {
           status: matchedMongoBooking.status.toUpperCase() as WorkshopBookingDto['status'],
           createdAt: (matchedMongoBooking.createdAt || new Date()).toISOString(),
         };
+        const history = await getVehicleServiceHistoryAndReminder(
+          matchedMongoBooking.registrationNumber,
+          phoneDigits,
+        );
         return NextResponse.json({
           success: true,
-          data: formatBookingDto(mapped),
+          data: {
+            ...formatBookingDto(mapped),
+            ...history,
+          },
           error: null,
         });
       }

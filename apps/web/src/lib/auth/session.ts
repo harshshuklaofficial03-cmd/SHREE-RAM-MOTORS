@@ -112,22 +112,26 @@ export async function requireAuth(
 export async function requirePageAuth(options?: {
   allowedRoles?: UserRole[];
   requiredPermission?: Permission;
+  loginPath?: string;
+  deniedPath?: string;
 }): Promise<SessionPayload> {
   const session = await getServerSession();
+  const loginPath = options?.loginPath || '/dashboard/login';
+  const deniedPath = options?.deniedPath || '/dashboard?denied=1';
 
   if (!session) {
-    redirect('/dashboard/login');
+    redirect(loginPath);
   }
 
   if (options?.allowedRoles && !options.allowedRoles.includes(session.role)) {
-    redirect('/dashboard?denied=1');
+    redirect(deniedPath);
   }
 
   if (
     options?.requiredPermission &&
     !hasPermission(session.role, options.requiredPermission, session.permissions)
   ) {
-    redirect('/dashboard?denied=1');
+    redirect(deniedPath);
   }
 
   return session;

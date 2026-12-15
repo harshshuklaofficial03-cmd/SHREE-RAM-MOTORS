@@ -1,9 +1,11 @@
+import { parseArrival } from '@/lib/intake';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
-import { PERMISSIONS } from '@/lib/auth/permissions';
+import { hasPermission, PERMISSIONS } from '@/lib/auth/permissions';
 import { toApiErrorResponse } from '@/lib/db/mongodb';
 import type { WorkshopBookingDto } from '@/lib/domain-types';
 import {
+  assignPickupPerson,
   createWalkInBooking,
   listDashboardBookings,
   updateDashboardBookingStatus,
@@ -54,6 +56,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const arrival = parseArrival(body);
+  if (!arrival) return NextResponse.json({ success: false, error: { code: 'INVALID_ARRIVAL', message: 'Choose a valid arrival method and provide a pickup address of up to 500 characters for home pickup.' } }, { status: 400 });
+
   const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
   const customerPhoneRaw = typeof body.customerPhone === 'string' ? body.customerPhone.trim() : '';
   const registrationNumber =
@@ -90,6 +95,7 @@ export async function POST(request: NextRequest) {
   try {
     const created = await createWalkInBooking(
       {
+        ...arrival,
         customerName,
         customerPhoneRaw,
         registrationNumber,
@@ -133,6 +139,24 @@ export async function PATCH(request: NextRequest) {
     typeof body.status === 'string'
       ? (body.status.toUpperCase() as WorkshopBookingDto['status'])
       : undefined;
+
+  if ('pickupPersonId' in body) {
+    if (!hasPermission(auth.session.role, PERMISSIONS.MECHANICS_ASSIGN, auth.session.permissions)) {
+      return NextResponse.json({ success: false, error: { message: 'Assignment permission required' } }, { status: 403 });
+    }
+    if (!id || typeof body.pickupPersonId !== 'string' || 'status' in body) {
+      return NextResponse.json({ success: false, error: { message: 'Invalid pickup assignment' } }, { status: 400 });
+    }
+    try {
+      const data = await assignPickupPerson(id, body.pickupPersonId, auth.session);
+      return NextResponse.json({ success: true, data });
+    } catch (err) {
+      if (err instanceof WorkshopOperationError) {
+        return NextResponse.json({ success: false, error: { code: err.code, message: err.message } }, { status: err.status });
+      }
+      return toApiErrorResponse(err, 'Unable to assign pickup');
+    }
+  }
 
   if (!id || !status || !ALLOWED_STATUSES.has(status)) {
     return NextResponse.json(

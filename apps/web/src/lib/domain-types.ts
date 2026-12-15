@@ -1,3 +1,4 @@
+import type { ArrivalMode } from '@/lib/intake';
 import type { UserRole } from '@/lib/auth/permissions';
 
 export interface ServiceCatalogDefinition {
@@ -54,6 +55,10 @@ export const SERVICE_CATALOG_DEFAULTS: ServiceCatalogDefinition[] = [
 ];
 
 export interface WorkshopBookingDto {
+  arrivalMode?: ArrivalMode;
+  pickupAddress?: string;
+  pickupPersonId?: string;
+  pickupPersonName?: string;
   id: string;
   bookingCode: string;
   customerName: string;
@@ -93,7 +98,41 @@ export interface WorkshopVehicleDto {
   lastServiceDate: string;
 }
 
+export interface RepairEstimate {
+  estimateNumber: string;
+  revision: number;
+  status: 'draft' | 'sent' | 'approved' | 'rejected';
+  items: { description: string; quantity: number; unitPricePaise: number; isLabor: boolean; customerSupplied?: boolean; hours?: number }[];
+  subtotalPaise: number;
+  discountPaise: number;
+  gstRatePercent: number;
+  taxAmountPaise: number;
+  totalAmountPaise: number;
+  validUntil?: string;
+}
+
+export interface JobCardReservation {
+  revision: string;
+  inventoryId: string;
+  partNumber: string;
+  name: string;
+  quantity: number;
+  unitPricePaise: number;
+}
+
+export interface JobCardCatalogPart {
+  id: string;
+  barcode?: string;
+  partNumber: string;
+  name: string;
+  quantityInStock: number;
+  quantityAvailable: number;
+  unitPricePaise: number;
+  shelfLocation: string;
+}
+
 export interface WorkshopJobCardDto {
+  reservations?: JobCardReservation[];
   id: string;
   cardNumber: string;
   registrationNumber: string;
@@ -114,6 +153,7 @@ export interface WorkshopJobCardDto {
   complaintNotes: string;
   diagnosisNotes: string;
   partsUsed: Array<{
+    customerSupplied?: boolean;
     name: string;
     partNumber: string;
     quantity: number;
@@ -132,6 +172,8 @@ export interface WorkshopJobCardDto {
 }
 
 export interface WorkshopInventoryRecord {
+  barcode?: string;
+  quantityReserved?: number;
   id: string;
   partNumber: string;
   name: string;
@@ -151,7 +193,44 @@ export interface WorkshopInventoryRecord {
   stockLevel: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
 }
 
+export interface InvoiceDocumentLine {
+  id?: string;
+  sku?: string;
+  returnedQuantity?: number;
+  discountPaise?: number;
+  gstPaise?: number;
+  description: string;
+  quantity: number;
+  unitPricePaise: number;
+  isLabor: boolean;
+  customerSupplied?: boolean;
+  hours?: number;
+}
+
+export interface CounterReturnDto {
+  reference: string;
+  sku: string;
+  description: string;
+  quantity: number;
+  creditPaise: number;
+  gstPaise: number;
+  refundPaise: number;
+  restocked: boolean;
+  recordedAt: string;
+}
+
 export interface WorkshopInvoiceDto {
+  saleSource?: 'counter';
+  creditAmountPaise?: number;
+  counterReturns?: CounterReturnDto[];
+  items?: InvoiceDocumentLine[];
+  gstRatePercent?: number;
+  gstEnabled?: boolean;
+  gstin?: string;
+  workshopName?: string;
+  workshopAddress?: string;
+  invoiceTerms?: string;
+  estimateRevision?: number;
   id: string;
   invoiceNumber: string;
   jobCardNumber: string;
@@ -179,7 +258,7 @@ export interface WorkshopPaymentDto {
   amountPaise: number;
   paymentMethod: 'UPI' | 'CASH' | 'CARD' | 'NET_BANKING';
   transactionReference: string;
-  status: 'SUCCESS' | 'PENDING' | 'FAILED';
+  status: 'SUCCESS' | 'PENDING' | 'FAILED' | 'REFUNDED';
   paidAt: string;
 }
 

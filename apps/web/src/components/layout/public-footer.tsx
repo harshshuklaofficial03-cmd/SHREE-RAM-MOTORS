@@ -83,6 +83,11 @@ export function PublicFooter() {
                   {copy.nav.contact}
                 </Link>
               </li>
+              <li>
+                <Link href="/dashboard/login" prefetch={false} className="text-[#CBD5E1] hover:text-white transition-colors">
+                  {copy.nav.staffPortal}
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -150,12 +155,6 @@ export function PublicFooter() {
           </p>
           <div className="flex items-center gap-4">
             <span>{copy.footer.localLine}</span>
-            <Link
-              href="/dashboard/login"
-              className="text-[#64748B] hover:text-[#CBD5E1] transition-colors"
-            >
-              {copy.nav.staffPortal}
-            </Link>
           </div>
         </div>
       </div>

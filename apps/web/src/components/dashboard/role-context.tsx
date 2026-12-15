@@ -57,7 +57,14 @@ export function RoleProvider({
     } catch {
       // ignore network glitches on sign-out
     }
-    window.location.href = '/dashboard/login';
+    const p = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (p.startsWith('/admin')) {
+      window.location.href = '/admin/login';
+    } else if (p.startsWith('/supervisor')) {
+      window.location.href = '/supervisor/login';
+    } else {
+      window.location.href = '/dashboard/login';
+    }
   }, []);
 
   return (

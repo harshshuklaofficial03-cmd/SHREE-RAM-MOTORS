@@ -45,6 +45,9 @@ export async function POST(request: NextRequest) {
   try {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body.password === 'string' ? body.password : '';
+    const portalRaw = typeof body.portal === 'string' ? body.portal.toUpperCase() : 'ALL';
+    const portal =
+      portalRaw === 'OWNER' || portalRaw === 'SUPERVISOR' ? portalRaw : 'ALL';
 
     if (!email || !password) {
       return NextResponse.json(
@@ -74,6 +77,28 @@ export async function POST(request: NextRequest) {
     }
 
     const { user } = result;
+    if (portal === 'OWNER' && user.role !== 'OWNER') {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: {
+            code: 'ROLE_PORTAL_MISMATCH',
+            message:
+              'Supervisor accounts cannot sign in via the Admin Portal. Please use Supervisor Login (/supervisor/login).',
+          },
+        },
+        { status: 403 },
+      );
+    }
+
+    const redirectTo =
+      portal === 'SUPERVISOR'
+        ? '/supervisor'
+        : user.role === 'OWNER'
+          ? '/admin'
+          : '/supervisor';
+
     const token = signSessionToken({
       userId: user.id,
       email: user.email,
@@ -97,6 +122,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       success: true,
       data: {
+        redirectTo,
         user: {
           id: user.id,
           fullName: user.fullName,

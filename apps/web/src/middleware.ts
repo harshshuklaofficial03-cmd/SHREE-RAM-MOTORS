@@ -2,7 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, verifySessionTokenEdge } from '@/lib/auth/edge-token';
 import { canRoleAccessPath } from '@/lib/auth/permissions';
 
-const PUBLIC_DASHBOARD_PATHS = new Set(['/dashboard/login']);
+const LOGIN_PORTAL_PATHS = new Set([
+  '/dashboard/login',
+  '/admin/login',
+  '/supervisor/login',
+]);
+
+const LOGIN_ALIAS_TARGETS: Record<string, string> = {
+  '/login': '/dashboard/login',
+  '/owner/login': '/admin/login',
+  '/manager/login': '/supervisor/login',
+};
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 function extractHostname(hostHeader: string | null): string {
@@ -44,7 +54,15 @@ function isBlockedOnPreviewTunnel(pathname: string, method: string): boolean {
     pathname === '/login' ||
     pathname.startsWith('/login/') ||
     pathname === '/dashboard' ||
-    pathname.startsWith('/dashboard/')
+    pathname.startsWith('/dashboard/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/supervisor' ||
+    pathname.startsWith('/supervisor/') ||
+    pathname === '/owner' ||
+    pathname.startsWith('/owner/') ||
+    pathname === '/manager' ||
+    pathname.startsWith('/manager/')
   ) {
     return true;
   }
@@ -53,7 +71,7 @@ function isBlockedOnPreviewTunnel(pathname: string, method: string): boolean {
     if (pathname === '/api/bookings' && method.toUpperCase() === 'POST') {
       return false;
     }
-    if (pathname === '/api/track' && method.toUpperCase() === 'POST') {
+    if (['/api/track', '/api/estimate-approval', '/api/invoice-access'].includes(pathname) && method.toUpperCase() === 'POST') {
       return false;
     }
     return true;
@@ -99,21 +117,32 @@ export async function middleware(request: NextRequest) {
     );
   }
 
+  const isAdminPortal =
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/owner' ||
+    pathname.startsWith('/owner/') ||
+    pathname === '/dashboard/admin';
+  const isSupervisorPortal =
+    pathname === '/supervisor' ||
+    pathname.startsWith('/supervisor/') ||
+    pathname === '/manager' ||
+    pathname.startsWith('/manager/') ||
+    pathname === '/dashboard/supervisor';
   const isDashboardRoute = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
+  const isProtectedPage = isDashboardRoute || isAdminPortal || isSupervisorPortal;
   const isDashboardApi = pathname.startsWith('/api/dashboard/');
 
-  if (!isDashboardRoute && !isDashboardApi) {
+  const aliasTarget = LOGIN_ALIAS_TARGETS[pathname];
+  if (aliasTarget) {
+    return NextResponse.redirect(new URL(aliasTarget, request.url));
+  }
+
+  if (!isProtectedPage && !isDashboardApi) {
     return NextResponse.next();
   }
 
-  if (PUBLIC_DASHBOARD_PATHS.has(pathname)) {
-    const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-    if (token) {
-      const session = await verifySessionTokenEdge(token);
-      if (session) {
-        return NextResponse.redirect(new URL('/dashboard', request.url));
-      }
-    }
+  if (LOGIN_PORTAL_PATHS.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -135,7 +164,12 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    const loginUrl = new URL('/dashboard/login', request.url);
+    const loginPath = isAdminPortal
+      ? '/admin/login'
+      : isSupervisorPortal
+        ? '/supervisor/login'
+        : '/dashboard/login';
+    const loginUrl = new URL(loginPath, request.url);
     loginUrl.searchParams.set('next', pathname);
     const response = NextResponse.redirect(loginUrl);
     if (token) {
@@ -144,13 +178,28 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  if (isDashboardRoute && !canRoleAccessPath(session.role, pathname)) {
-    return NextResponse.redirect(new URL('/dashboard?denied=1', request.url));
+  if (isProtectedPage && !canRoleAccessPath(session.role, pathname)) {
+    const deniedTarget = isAdminPortal ? '/supervisor?denied=1' : '/dashboard?denied=1';
+    return NextResponse.redirect(new URL(deniedTarget, request.url));
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/dashboard', '/dashboard/:path*', '/login', '/login/:path*', '/api/:path*'],
+  matcher: [
+    '/dashboard',
+    '/dashboard/:path*',
+    '/admin',
+    '/admin/:path*',
+    '/supervisor',
+    '/supervisor/:path*',
+    '/owner',
+    '/owner/:path*',
+    '/manager',
+    '/manager/:path*',
+    '/login',
+    '/login/:path*',
+    '/api/:path*',
+  ],
 };

@@ -5,6 +5,7 @@ import { Package, Plus, Search } from 'lucide-react';
 import { DashboardPageHeader, FilterBar, KpiCard } from '@/components/dashboard/dashboard-ui';
 import { useRole } from '@/components/dashboard/role-context';
 import { PERMISSIONS } from '@/lib/auth/permissions';
+import { BarcodeCamera } from '@/components/dashboard/barcode-camera';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -28,6 +29,7 @@ export function InventoryClient() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
+  const inventoryRequest = React.useRef<AbortController>();
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [consumeTarget, setConsumeTarget] = useState<InventoryItemDto | null>(null);
@@ -36,16 +38,15 @@ export function InventoryClient() {
 
   const [restockTarget, setRestockTarget] = useState<InventoryItemDto | null>(null);
   const [restockForm, setRestockForm] = useState({
-    addStock: 5,
     costPriceRupees: '',
     unitPriceRupees: '',
   });
 
   const [newSku, setNewSku] = useState({
+    barcode: '',
     partNumber: '',
     name: '',
     category: 'Filters',
-    quantityInStock: '10',
     reorderLevel: '4',
     costPriceRupees: '',
     unitPriceRupees: '',
@@ -54,21 +55,27 @@ export function InventoryClient() {
   });
 
   const loadInventory = useCallback(async () => {
+    inventoryRequest.current?.abort();
+    const controller = new AbortController();
+    inventoryRequest.current = controller;
     setLoading(true);
     try {
       const qs = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
-      const res = await fetch(`/api/dashboard/inventory${qs}`, { cache: 'no-store' });
+      const res = await fetch(`/api/dashboard/inventory${qs}`, { cache: 'no-store', signal: controller.signal });
       const json = await res.json();
-      if (res.ok && json.success) {
+      if (!controller.signal.aborted && res.ok && json.success) {
         setItems(json.data.items);
       }
+    } catch {
+      if (!controller.signal.aborted) setFeedback('Could not load inventory.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [search]);
 
   useEffect(() => {
-    loadInventory();
+    const timer = setTimeout(loadInventory, 150);
+    return () => { clearTimeout(timer); inventoryRequest.current?.abort(); };
   }, [loadInventory]);
 
   const handleConsumeSubmit = async (e: React.FormEvent) => {
@@ -102,10 +109,10 @@ export function InventoryClient() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        barcode: newSku.barcode,
         partNumber: newSku.partNumber,
         name: newSku.name,
         category: newSku.category,
-        quantityInStock: Number(newSku.quantityInStock) || 0,
         reorderLevel: Number(newSku.reorderLevel) || 4,
         costPricePaise: Math.round((Number(newSku.costPriceRupees) || 0) * 100),
         unitPricePaise: Math.round((Number(newSku.unitPriceRupees) || 0) * 100),
@@ -133,7 +140,6 @@ export function InventoryClient() {
       body: JSON.stringify({
         action: 'RESTOCK_OR_UPDATE',
         id: restockTarget.id,
-        addStock: Number(restockForm.addStock) || 0,
         costPricePaise: Math.round((Number(restockForm.costPriceRupees) || 0) * 100),
         unitPricePaise: Math.round((Number(restockForm.unitPriceRupees) || 0) * 100),
       }),
@@ -164,14 +170,13 @@ export function InventoryClient() {
             ? 'Full parts inventory ledger with purchase cost prices, gross profit margins, and supplier restocking.'
             : 'Real-time parts stock levels, shelf bins, customer MRP rates, and workshop floor consumption (purchase cost prices hidden).'
         }
-        actions={
-          isAdmin ? (
-            <Button variant="accent" size="sm" onClick={() => setAddModalOpen(true)}>
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              Add SKU (Admin)
-            </Button>
-          ) : undefined
-        }
+        actions={<div className="flex flex-wrap gap-2">
+          <Button href="/dashboard/inventory/history" variant="outline" size="sm">Stock history</Button>
+          {can(PERMISSIONS.SUPPLIER_PAYMENTS_MANAGE) && <Button href="/dashboard/inventory/purchases" variant="outline" size="sm">Supplier purchases</Button>}
+          {isAdmin && <Button variant="accent" size="sm" onClick={() => setAddModalOpen(true)}>
+            <Plus className="w-4 h-4" aria-hidden="true" /> Add SKU (Admin)
+          </Button>}
+        </div>}
       />
 
       {feedback && (
@@ -216,14 +221,15 @@ export function InventoryClient() {
             aria-hidden="true"
           />
           <Input
-            placeholder="Search spare parts by SKU, description, or category..."
+            placeholder="Search by SKU, product name or barcode"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
           />
         </div>
         <div className="sm:col-span-4 flex items-center justify-end text-xs text-[#64748B]">
-          {items.length} items shown
+          <BarcodeCamera onScan={setSearch} />
+          <span className="ml-2">{items.length} items shown</span>
         </div>
       </FilterBar>
 
@@ -256,6 +262,7 @@ export function InventoryClient() {
                   <TableCell>
                     <div className="font-mono font-bold text-[#0F172A]">{item.partNumber}</div>
                     <div className="text-xs font-medium text-[#1E293B]">{item.name}</div>
+                    {item.barcode && <div className="text-[11px]">{item.barcode}</div>}
                     <div className="text-[11px] text-[#64748B]">{item.category}</div>
                   </TableCell>
                   <TableCell className="font-mono text-xs">{item.shelfLocation}</TableCell>
@@ -263,6 +270,7 @@ export function InventoryClient() {
                     {item.quantityInStock}{' '}
                     <span className="text-[11px] font-normal text-[#64748B]">
                       (Min {item.reorderLevel})
+                      <span className="block">{item.quantityReserved || 0} reserved</span>
                     </span>
                   </TableCell>
                   <TableCell className="font-semibold tabular-nums">
@@ -300,6 +308,7 @@ export function InventoryClient() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
+                    <Button href={'/dashboard/inventory/history?sku=' + encodeURIComponent(item.partNumber)} variant="outline" size="sm">History</Button>
                     <div className="flex justify-end gap-1.5">
                       {can(PERMISSIONS.INVENTORY_CONSUME) && (
                         <Button
@@ -321,13 +330,12 @@ export function InventoryClient() {
                           onClick={() => {
                             setRestockTarget(item);
                             setRestockForm({
-                              addStock: 5,
-                              costPriceRupees: String((item.costPricePaise ?? 0) / 100),
+                                                        costPriceRupees: String((item.costPricePaise ?? 0) / 100),
                               unitPriceRupees: String(item.unitPricePaise / 100),
                             });
                           }}
                         >
-                          Restock / Cost
+                          Pricing / Cost
                         </Button>
                       )}
                     </div>
@@ -387,9 +395,16 @@ export function InventoryClient() {
           isOpen={addModalOpen}
           onClose={() => setAddModalOpen(false)}
           title="Add Spare Part SKU (Admin)"
+          description="New products start at zero stock. Confirm a supplier receipt to add units."
         >
           <form onSubmit={handleAdminCreateSku} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="inventory-barcode">Barcode</Label>
+                <Input id="inventory-barcode" maxLength={100} value={newSku.barcode}
+                  onChange={e => setNewSku({ ...newSku, barcode: e.target.value })} />
+                <BarcodeCamera onScan={barcode => setNewSku(current => ({ ...current, barcode }))} />
+              </div>
               <div>
                 <Label htmlFor="sku-num">Part Number *</Label>
                 <Input
@@ -449,15 +464,6 @@ export function InventoryClient() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="sku-qty">Initial Stock</Label>
-                <Input
-                  id="sku-qty"
-                  type="number"
-                  value={newSku.quantityInStock}
-                  onChange={(e) => setNewSku({ ...newSku, quantityInStock: e.target.value })}
-                />
-              </div>
-              <div>
                 <Label htmlFor="sku-sup">Supplier Name</Label>
                 <Input
                   id="sku-sup"
@@ -478,25 +484,14 @@ export function InventoryClient() {
         </Modal>
       )}
 
-      {/* Admin-only Restock & Cost Edit Modal */}
+      {/* Admin-only Pricing & Cost Edit Modal */}
       {isAdmin && restockTarget && (
         <Modal
           isOpen={Boolean(restockTarget)}
           onClose={() => setRestockTarget(null)}
-          title={`Admin Restock & Cost Pricing — ${restockTarget.partNumber}`}
+          title={`Admin Pricing — ${restockTarget.partNumber}`}
         >
           <form onSubmit={handleAdminRestockSubmit} className="space-y-3">
-            <div>
-              <Label htmlFor="rst-qty">Add Quantity to Stock</Label>
-              <Input
-                id="rst-qty"
-                type="number"
-                value={restockForm.addStock}
-                onChange={(e) =>
-                  setRestockForm({ ...restockForm, addStock: Number(e.target.value) || 0 })
-                }
-              />
-            </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="rst-cost">Purchase Cost Price (₹)</Label>
@@ -526,7 +521,7 @@ export function InventoryClient() {
                 Cancel
               </Button>
               <Button type="submit" variant="accent">
-                Save Stock &amp; Pricing
+                Save Pricing
               </Button>
             </div>
           </form>

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { parseArrival } from '@/lib/intake';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   connectToDatabase,
@@ -58,6 +59,9 @@ export async function POST(request: NextRequest) {
       idempotencyKey,
     } = body;
 
+    const arrival = parseArrival(body);
+    if (!arrival) return NextResponse.json({ success: false, error: { code: 'INVALID_ARRIVAL', message: 'Choose a valid arrival method and provide a pickup address of up to 500 characters for home pickup.' } }, { status: 400 });
+
     const rawIdempotencyKey =
       request.headers.get('idempotency-key') ||
       (typeof idempotencyKey === 'string' ? idempotencyKey : '');
@@ -77,6 +81,24 @@ export async function POST(request: NextRequest) {
         ? serviceCategory.trim()
         : 'General Service';
     const cleanNotes = typeof notes === 'string' && notes.trim() ? notes.trim() : undefined;
+
+    // Weekly holiday check: Workshop is closed on Fridays (IST)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      const checkDate = new Date(`${cleanDate}T12:00:00+05:30`);
+      if (checkDate.getUTCDay() === 5) {
+        return NextResponse.json(
+          {
+            success: false,
+            data: null,
+            error: {
+              code: 'WORKSHOP_CLOSED_FRIDAY',
+              message: 'Shree Ram Motors is closed on Fridays. Please choose another preferred date.',
+            },
+          },
+          { status: 400 },
+        );
+      }
+    }
 
     // Required fields validation
     if (!cleanName || !customerPhone || !cleanReg || !cleanCarModel || !cleanDate || !cleanSlot) {
@@ -154,6 +176,7 @@ export async function POST(request: NextRequest) {
       }
 
       store.bookings.unshift({
+        ...arrival,
         id: `bk-${Date.now()}`,
         bookingCode,
         customerName: cleanName,
@@ -270,6 +293,7 @@ export async function POST(request: NextRequest) {
     let booking;
     try {
       booking = await BookingModel.create({
+        ...arrival,
         bookingCode,
         customerId: customer._id,
         vehicleId: vehicle._id,

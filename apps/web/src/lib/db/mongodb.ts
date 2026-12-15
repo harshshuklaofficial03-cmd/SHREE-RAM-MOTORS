@@ -5,7 +5,11 @@ import { logApiError } from '@/lib/logger';
 import * as dbModels from '@/lib/db/models';
 
 // Work around Windows Node/c-ares defaulting to loopback 127.0.0.1 for SRV lookups (mongodb+srv://)
+// and prefer IPv4 to avoid Atlas TLS alert 80 on IPv6-first dual-stack networks.
 try {
+  if (typeof dns.setDefaultResultOrder === 'function') {
+    dns.setDefaultResultOrder('ipv4first');
+  }
   if (typeof dns.getServers === 'function' && typeof dns.setServers === 'function') {
     const servers = dns.getServers();
     if (servers.length > 0 && servers.every((s) => s === '127.0.0.1' || s === '::1')) {

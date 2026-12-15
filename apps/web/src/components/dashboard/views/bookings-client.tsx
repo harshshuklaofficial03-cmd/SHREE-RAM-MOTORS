@@ -1,5 +1,10 @@
 'use client';
 
+import { ReturningCustomerLookup } from '@/components/dashboard/returning-customer-lookup';
+import { useRole } from '@/components/dashboard/role-context';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { ArrivalFields } from '@/components/arrival-fields';
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { CalendarCheck2, Plus, Search } from 'lucide-react';
 import { DashboardPageHeader, FilterBar } from '@/components/dashboard/dashboard-ui';
@@ -20,6 +25,27 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SERVICE_CATALOG_DEFAULTS, type WorkshopBookingDto } from '@/lib/domain-types';
 
 export function BookingsClient() {
+  const { can } = useRole();
+  const canAssign = can(PERMISSIONS.MECHANICS_ASSIGN);
+  const [people, setPeople] = useState<{ id: string; fullName: string; isActive: boolean }[]>([]);
+  useEffect(() => {
+    if (!canAssign) return;
+    fetch('/api/dashboard/mechanics').then(async res => {
+      if (!res.ok) throw new Error();
+      setPeople((await res.json()).data.items);
+    }).catch(() => setFeedback('Pickup personnel could not be loaded.'));
+  }, [canAssign]);
+
+  async function assignPickup(id: string, pickupPersonId: string) {
+    try {
+      const res = await fetch('/api/dashboard/bookings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, pickupPersonId }) });
+      const json = await res.json();
+      if (!res.ok) { setFeedback(json.error?.message || 'Assignment failed'); return; }
+      setFeedback('Pickup assignment saved.');
+      await loadBookings();
+    } catch { setFeedback('Unable to save pickup assignment. Refresh to check its status.'); }
+  }
   const [bookings, setBookings] = useState<WorkshopBookingDto[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -35,6 +61,8 @@ export function BookingsClient() {
     carModel: '',
     serviceCategory: SERVICE_CATALOG_DEFAULTS[0]?.name ?? 'General Periodic Maintenance',
     preferredTimeSlot: 'Walk-in Desk',
+    arrivalMode: 'SELF_DROP_OFF',
+    pickupAddress: '',
     notes: '',
   });
 
@@ -96,6 +124,8 @@ export function BookingsClient() {
           carModel: '',
           serviceCategory: SERVICE_CATALOG_DEFAULTS[0]?.name ?? 'General Periodic Maintenance',
           preferredTimeSlot: 'Walk-in Desk',
+          arrivalMode: 'SELF_DROP_OFF',
+          pickupAddress: '',
           notes: '',
         });
         loadBookings();
@@ -170,6 +200,7 @@ export function BookingsClient() {
                 <TableHead>Code &amp; Slot</TableHead>
                 <TableHead>Customer</TableHead>
                 <TableHead>Vehicle</TableHead>
+                <TableHead>Arrival</TableHead>
                 <TableHead>Service Requested</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Action</TableHead>
@@ -193,6 +224,19 @@ export function BookingsClient() {
                       {b.registrationNumber}
                     </div>
                     <div className="text-[11px] text-[#64748B]">{b.carModel}</div>
+                  </TableCell>
+                  <TableCell>
+                    {b.arrivalMode === 'HOME_PICKUP' ? <div className="space-y-1 min-w-36">
+                      <strong>Home pickup</strong><p>{b.pickupAddress}</p>
+                      {canAssign && ['PENDING', 'CONFIRMED'].includes(b.status) ?
+                        <Select aria-label={'Pickup personnel for ' + b.bookingCode} value={b.pickupPersonId || ''}
+                          onChange={e => assignPickup(b.id, e.target.value)}>
+                          <option value="">Unassigned</option>
+                          {b.pickupPersonId && !people.some(p => p.id === b.pickupPersonId && p.isActive) &&
+                            <option value={b.pickupPersonId}>{b.pickupPersonName}</option>}
+                          {people.filter(p => p.isActive).map(p => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+                        </Select> : <p>{b.pickupPersonName || 'Unassigned'}</p>}
+                    </div> : 'Self drop-off'}
                   </TableCell>
                   <TableCell>
                     <div className="font-medium text-[#1E293B]">{b.serviceCategory}</div>
@@ -247,6 +291,12 @@ export function BookingsClient() {
         description="Creates a confirmed booking entry and adds customer/vehicle records if new."
       >
         <form onSubmit={handleWalkInSubmit} className="space-y-3">
+          <ReturningCustomerLookup onSelect={(customer, vehicle) => setForm(current => ({
+            ...current, customerName: customer.name, customerPhone: customer.phone,
+            registrationNumber: vehicle?.registrationNumber || '', carModel: vehicle?.carModel || '',
+          }))} />
+          <ArrivalFields mode={form.arrivalMode} address={form.pickupAddress}
+            onChange={(arrivalMode, pickupAddress) => setForm({ ...form, arrivalMode, pickupAddress })} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="wi-name">Customer Name *</Label>

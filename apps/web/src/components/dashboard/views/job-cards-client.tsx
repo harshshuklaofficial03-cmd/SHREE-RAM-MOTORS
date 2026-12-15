@@ -9,6 +9,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import { ReturningCustomerLookup } from '@/components/dashboard/returning-customer-lookup';
+import { JobCardEstimate } from './job-card-estimate';
+import { JobCardPartsPlanner } from './job-card-parts-planner';
+import type { WorkshopBookingDto, WorkshopJobCardDto } from '@/lib/domain-types';
 import { Modal } from '@/components/ui/modal';
 import {
   Table,
@@ -21,7 +25,6 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatPaise } from '@/lib/utils';
 import type { InternalMechanic, MockJobCard } from '@/lib/mock-data';
-import type { InventoryItemDto } from '@/lib/auth/redaction';
 
 const JOB_STATUSES: MockJobCard['status'][] = [
   'DRAFT',
@@ -33,21 +36,53 @@ const JOB_STATUSES: MockJobCard['status'][] = [
   'COMPLETED',
 ];
 
+function printJobCard(card: MockJobCard) {
+  const sheet = window.open('', '_blank', 'popup');
+  if (!sheet) return;
+  sheet.opener = null;
+  const doc = sheet.document;
+  doc.title = card.cardNumber;
+  const style = doc.createElement('style');
+  style.textContent = '@page { size: A4; margin: 15mm; } body { font: 12pt Arial, sans-serif; color: black; } dd { margin: 0 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; } dt { font-weight: bold; }';
+  doc.head.append(style);
+  const heading = doc.createElement('h1');
+  heading.textContent = 'Shree Ram Motors';
+  const title = doc.createElement('h2');
+  title.textContent = 'Job Card ' + card.cardNumber;
+  const details = doc.createElement('dl');
+  for (const [label, value] of Object.entries({
+    Customer: card.customerName, Phone: card.customerPhone,
+    Vehicle: card.registrationNumber + ' ? ' + card.carModel, 'Odometer in': card.odometerIn + ' km',
+    Bay: card.bayNumber, Worker: card.assignedMechanicName || 'Unassigned',
+    Status: card.status.replace(/_/g, ' '), Complaint: card.complaintNotes, Inspection: card.diagnosisNotes,
+  })) {
+    const term = doc.createElement('dt');
+    const description = doc.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    details.append(term, description);
+  }
+  doc.body.append(heading, title, details);
+  sheet.focus();
+  sheet.print();
+}
+
 export function JobCardsClient() {
   const { can } = useRole();
-  const [jobCards, setJobCards] = useState<MockJobCard[]>([]);
+  const [jobCards, setJobCards] = useState<WorkshopJobCardDto[]>([]);
   const [mechanics, setMechanics] = useState<InternalMechanic[]>([]);
-  const [partsCatalog, setPartsCatalog] = useState<InventoryItemDto[]>([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
 
+  const [availableBookings, setAvailableBookings] = useState<WorkshopBookingDto[]>([]);
+  const [bookingMessage, setBookingMessage] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [selectedCard, setSelectedCard] = useState<MockJobCard | null>(null);
-  const [partIdToIssue, setPartIdToIssue] = useState('');
-  const [partQty, setPartQty] = useState(1);
+  const [selectedCard, setSelectedCard] = useState<WorkshopJobCardDto | null>(null);
 
   const [newCard, setNewCard] = useState({
+    bookingId: '',
+    diagnosisNotes: '',
     registrationNumber: '',
     carModel: '',
     customerName: '',
@@ -67,19 +102,31 @@ export function JobCardsClient() {
       if (res.ok && json.success) {
         setJobCards(json.data.items);
         setMechanics(json.data.mechanics);
-        setPartsCatalog(json.data.partsCatalog);
-        if (!partIdToIssue && json.data.partsCatalog.length > 0) {
-          setPartIdToIssue(json.data.partsCatalog[0].id);
-        }
       }
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, partIdToIssue]);
+  }, [statusFilter]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!createOpen || !can(PERMISSIONS.BOOKINGS_MANAGE)) return;
+    let active = true;
+    setBookingMessage('');
+    Promise.all(['PENDING', 'CONFIRMED'].map(async status => {
+      const res = await fetch('/api/dashboard/bookings?limit=100&status=' + status);
+      if (!res.ok) throw new Error('Booking list failed');
+      return (await res.json()).data.items as WorkshopBookingDto[];
+    })).then(groups => {
+      if (active) setAvailableBookings(groups.flat().filter(b => b.bookingCode.startsWith('SRM-BK-')));
+    }).catch(() => {
+      if (active) setBookingMessage('Could not load online bookings.');
+    });
+    return () => { active = false; };
+  }, [createOpen, can]);
 
   const handleCreateJobCard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,6 +146,8 @@ export function JobCardsClient() {
       setFeedback(`Opened digital job card ${json.data.cardNumber}.`);
       setCreateOpen(false);
       setNewCard({
+        bookingId: '',
+        diagnosisNotes: '',
         registrationNumber: '',
         carModel: '',
         customerName: '',
@@ -243,7 +292,7 @@ export function JobCardsClient() {
                       variant="outline"
                       onClick={() => setSelectedCard(jc)}
                     >
-                      Inspect / Update
+                      View
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -261,11 +310,38 @@ export function JobCardsClient() {
         description="Starts vehicle inspection and allocates workshop bay & internal mechanic."
       >
         <form onSubmit={handleCreateJobCard} className="space-y-3">
+          {can(PERMISSIONS.BOOKINGS_MANAGE) && <>
+            <div>
+              <Label htmlFor="jc-booking">Booking source</Label>
+              <Select id="jc-booking" value={newCard.bookingId} onChange={e => {
+                const booking = availableBookings.find(b => b.id === e.target.value);
+                setNewCard(current => ({
+                  ...current, bookingId: booking?.id || '', registrationNumber: booking?.registrationNumber || '',
+                  carModel: booking?.carModel || '', customerName: booking?.customerName || '',
+                  customerPhone: booking?.customerPhone || '', complaintNotes: booking?.notes || '',
+                }));
+              }}>
+                <option value="">Walk-in</option>
+                {availableBookings.map(b => <option key={b.id} value={b.id}>{b.bookingCode} ? {b.registrationNumber} ? {b.customerName}</option>)}
+              </Select>
+              {bookingMessage && <p role="status">{bookingMessage}</p>}
+            </div>
+            {!newCard.bookingId && <ReturningCustomerLookup onSelect={(customer, vehicle) => setNewCard(current => ({
+              ...current, customerName: customer.name, customerPhone: customer.phone,
+              registrationNumber: vehicle?.registrationNumber || '', carModel: vehicle?.carModel || '',
+            }))} />}
+          </>}
+          <div>
+            <Label htmlFor="jc-phone">Customer phone</Label>
+            <Input id="jc-phone" type="tel" value={newCard.customerPhone} readOnly={!!newCard.bookingId}
+              onChange={e => setNewCard({ ...newCard, customerPhone: e.target.value })} />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="jc-reg">Vehicle Registration *</Label>
               <Input
                 id="jc-reg"
+                readOnly={!!newCard.bookingId}
                 required
                 value={newCard.registrationNumber}
                 onChange={(e) => setNewCard({ ...newCard, registrationNumber: e.target.value })}
@@ -276,6 +352,7 @@ export function JobCardsClient() {
               <Label htmlFor="jc-model">Car Model *</Label>
               <Input
                 id="jc-model"
+                readOnly={!!newCard.bookingId}
                 required
                 value={newCard.carModel}
                 onChange={(e) => setNewCard({ ...newCard, carModel: e.target.value })}
@@ -288,6 +365,7 @@ export function JobCardsClient() {
               <Label htmlFor="jc-cust">Customer Name *</Label>
               <Input
                 id="jc-cust"
+                readOnly={!!newCard.bookingId}
                 required
                 value={newCard.customerName}
                 onChange={(e) => setNewCard({ ...newCard, customerName: e.target.value })}
@@ -327,7 +405,7 @@ export function JobCardsClient() {
                   onChange={(e) => setNewCard({ ...newCard, assignedMechanicName: e.target.value })}
                 >
                   <option value="">Assign later</option>
-                  {mechanics.map((m) => (
+                  {mechanics.filter(m => m.isActive).map((m) => (
                     <option key={m.id} value={`${m.fullName} (${m.specialization.split(' ')[0]})`}>
                       {m.fullName} — {m.specialization}
                     </option>
@@ -345,6 +423,12 @@ export function JobCardsClient() {
               placeholder="AC cooling weak during afternoon traffic..."
             />
           </div>
+          <div>
+            <Label htmlFor="jc-inspection">Vehicle inspection findings</Label>
+            <Textarea id="jc-inspection" value={newCard.diagnosisNotes}
+              onChange={e => setNewCard({ ...newCard, diagnosisNotes: e.target.value })} />
+          </div>
+          {feedback && <p role="alert">{feedback}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
@@ -366,6 +450,16 @@ export function JobCardsClient() {
           description={`${selectedCard.carModel} • Customer: ${selectedCard.customerName}`}
         >
           <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>{selectedCard.registrationNumber} ? {selectedCard.customerPhone} ? {selectedCard.odometerIn} km</p>
+              <div className="flex gap-2">
+                {can(PERMISSIONS.INVOICES_GENERATE) && selectedCard.estimateStatus === 'approved' &&
+                  ['READY_FOR_DELIVERY', 'COMPLETED'].includes(selectedCard.status) &&
+                  <Button variant="outline" size="sm" href={'/dashboard/invoices?jobCard=' + encodeURIComponent(selectedCard.cardNumber)}>Generate invoice</Button>}
+                <Button variant="outline" size="sm" onClick={() => printJobCard(selectedCard)}>A4 Print</Button>
+              </div>
+            </div>
+            <p><strong>Customer complaint </strong>{selectedCard.complaintNotes}</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <Label htmlFor="upd-stage">Workflow Stage</Label>
@@ -413,26 +507,7 @@ export function JobCardsClient() {
                 </div>
               )}
 
-              {can(PERMISSIONS.ESTIMATES_MANAGE) && (
-                <div>
-                  <Label htmlFor="upd-est">Customer Estimate Approval</Label>
-                  <Select
-                    id="upd-est"
-                    value={selectedCard.estimateStatus || 'none'}
-                    onChange={(e) =>
-                      patchJobCard(
-                        { id: selectedCard.id, estimateStatus: e.target.value },
-                        `Updated customer estimate status to ${e.target.value}.`,
-                      )
-                    }
-                  >
-                    <option value="none">Not Prepared</option>
-                    <option value="sent">Sent to Customer</option>
-                    <option value="approved">Customer Approved</option>
-                    <option value="rejected">Customer Declined</option>
-                  </Select>
-                </div>
-              )}
+
             </div>
 
             <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3">
@@ -440,47 +515,17 @@ export function JobCardsClient() {
               <p className="text-[#475569] mt-1">{selectedCard.diagnosisNotes}</p>
             </div>
 
-            {can(PERMISSIONS.INVENTORY_CONSUME) && (
-              <div className="rounded-md border border-[#E2E8F0] p-3 space-y-2.5">
-                <p className="font-semibold text-[#0F172A]">Issue Spare Part to Job Card</p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Select
-                    value={partIdToIssue}
-                    onChange={(e) => setPartIdToIssue(e.target.value)}
-                    className="flex-1"
-                  >
-                    {partsCatalog.map((item) => (
-                      <option key={item.id} value={item.id} disabled={item.quantityInStock <= 0}>
-                        {item.partNumber} — {item.name} ({item.quantityInStock} avail •{' '}
-                        {formatPaise(item.unitPricePaise)})
-                      </option>
-                    ))}
-                  </Select>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={partQty}
-                    onChange={(e) => setPartQty(Number(e.target.value) || 1)}
-                    className="sm:w-20"
-                  />
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() =>
-                      patchJobCard(
-                        {
-                          id: selectedCard.id,
-                          consumePart: { inventoryId: partIdToIssue, quantity: partQty },
-                        },
-                        `Issued spare part onto ${selectedCard.cardNumber}.`,
-                      )
-                    }
-                  >
-                    Issue Part
-                  </Button>
-                </div>
-              </div>
-            )}
+            <JobCardPartsPlanner card={selectedCard} canManageStock={can(PERMISSIONS.INVENTORY_CONSUME)}
+              onUpdated={card => {
+                setSelectedCard(card);
+                setJobCards(cards => cards.map(current => current.id === card.id ? card : current));
+              }} />
+
+            <JobCardEstimate key={selectedCard.id} card={selectedCard} canManage={can(PERMISSIONS.ESTIMATES_MANAGE)}
+              onStatus={estimateStatus => {
+                setSelectedCard(current => current && { ...current, estimateStatus });
+                setJobCards(cards => cards.map(card => card.id === selectedCard.id ? { ...card, estimateStatus } : card));
+              }} />
 
             <div>
               <p className="font-semibold text-[#0F172A] mb-1.5">Parts &amp; Labor Summary</p>
@@ -488,7 +533,7 @@ export function JobCardsClient() {
                 {selectedCard.partsUsed.map((p, idx) => (
                   <div key={idx} className="px-3 py-2 flex justify-between">
                     <span>
-                      {p.quantity}x {p.name} ({p.partNumber})
+                      {p.quantity}x {p.name} ({p.customerSupplied ? 'Customer supplied' : p.partNumber})
                     </span>
                     <span className="font-semibold tabular-nums">
                       {formatPaise(p.unitPricePaise * p.quantity)}

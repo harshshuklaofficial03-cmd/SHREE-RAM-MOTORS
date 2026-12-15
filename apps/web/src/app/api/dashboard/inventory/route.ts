@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const barcode = typeof body.barcode === 'string' ? body.barcode.trim().slice(0, 100) : '';
   const partNumber = typeof body.partNumber === 'string' ? body.partNumber.trim().toUpperCase() : '';
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim() : 'Filters';
@@ -69,6 +70,7 @@ export async function POST(request: NextRequest) {
   try {
     const created = await createDashboardInventoryItem(
       {
+        barcode,
         partNumber,
         name,
         category,
@@ -88,6 +90,9 @@ export async function POST(request: NextRequest) {
         { success: false, data: null, error: { code: err.code, message: err.message } },
         { status: err.status },
       );
+    }
+    if ((err as { code?: number })?.code === 11000) {
+      return NextResponse.json({ success: false, error: { message: 'SKU or barcode already exists' } }, { status: 409 });
     }
     return toApiErrorResponse(err, 'Failed to create SKU');
   }
@@ -127,13 +132,13 @@ export async function PATCH(request: NextRequest) {
 
     const auth = await requireAuth(['OWNER'], PERMISSIONS.INVENTORY_COST_READ);
     if ('errorResponse' in auth) return auth.errorResponse;
+    if ('quantityInStock' in body || Number(body.addStock) > 0) {
+      throw new WorkshopOperationError(409, 'RECEIPT_REQUIRED', 'Use a confirmed purchase receipt to add stock');
+    }
 
     const updated = await updateDashboardInventoryItem(
       {
         id,
-        quantityInStock:
-          typeof body.quantityInStock === 'number' ? body.quantityInStock : undefined,
-        addStock: typeof body.addStock === 'number' ? body.addStock : undefined,
         costPricePaise:
           typeof body.costPricePaise === 'number' ? body.costPricePaise : undefined,
         unitPricePaise:

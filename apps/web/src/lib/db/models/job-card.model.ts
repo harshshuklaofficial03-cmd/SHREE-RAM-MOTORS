@@ -9,7 +9,17 @@ export type JobCardStatus =
   | 'completed'
   | 'delivered';
 
+export interface IJobCardReservation {
+  revision: string;
+  inventoryItemId: mongoose.Types.ObjectId;
+  partNumber: string;
+  description: string;
+  quantity: number;
+  unitPricePaise: number;
+}
+
 export interface IJobCardItem {
+  customerSupplied?: boolean;
   inventoryItemId?: mongoose.Types.ObjectId;
   partNumber?: string;
   description: string;
@@ -21,6 +31,8 @@ export interface IJobCardItem {
 
 export interface IJobCard {
   jobCardNumber: string;
+  invoiceId?: mongoose.Types.ObjectId;
+  qualityCheckedAt?: Date;
   bookingId?: mongoose.Types.ObjectId;
   vehicleId?: mongoose.Types.ObjectId;
   customerId?: mongoose.Types.ObjectId;
@@ -36,8 +48,10 @@ export interface IJobCard {
   complaintNotes?: string;
   diagnosisNotes?: string;
   workPerformed?: string;
+  estimateRevision?: number;
   estimateStatus?: 'none' | 'sent' | 'approved' | 'rejected';
   items: IJobCardItem[];
+  reservations: IJobCardReservation[];
   odometerIn?: number;
   odometerOut?: number;
   estimatedCompletion?: Date;
@@ -49,6 +63,7 @@ export interface IJobCard {
 
 const JobCardItemSchema = new Schema<IJobCardItem>(
   {
+    customerSupplied: { type: Boolean, default: false },
     inventoryItemId: {
       type: Schema.Types.ObjectId,
       ref: 'InventoryItem',
@@ -97,6 +112,8 @@ const JobCardSchema = new Schema<IJobCard>(
       uppercase: true,
       index: true,
     },
+    invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
+    qualityCheckedAt: Date,
     bookingId: {
       type: Schema.Types.ObjectId,
       ref: 'Booking',
@@ -184,6 +201,7 @@ const JobCardSchema = new Schema<IJobCard>(
       type: String,
       default: null,
     },
+    estimateRevision: { type: Number },
     estimateStatus: {
       type: String,
       enum: ['none', 'sent', 'approved', 'rejected'],
@@ -191,6 +209,15 @@ const JobCardSchema = new Schema<IJobCard>(
       index: true,
     },
     items: [JobCardItemSchema],
+    reservations: [{
+      _id: false,
+      revision: { type: String, required: true },
+      inventoryItemId: { type: Schema.Types.ObjectId, ref: 'InventoryItem', required: true },
+      partNumber: { type: String, required: true },
+      description: { type: String, required: true },
+      quantity: { type: Number, min: 1, required: true },
+      unitPricePaise: { type: Number, min: 0, required: true },
+    }],
     odometerIn: {
       type: Number,
       default: null,

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { SRM_BRAND } from '@/lib/brand';
 import {
   MapPin,
   Clock,
@@ -131,11 +132,44 @@ export function ContactClient() {
                       <span>{WORKSHOP_CONFIG.phone}</span>
                     </a>
                   ) : (
-                    <p className="text-[#64748B]">
-                      {lang === 'hi'
-                        ? 'वर्कशॉप का फ़ोन नंबर मालिक द्वारा सत्यापित होने पर यहाँ दिखेगा। तब तक ईमेल, ऑनलाइन बुकिंग या नीचे फॉर्म द्वारा संपर्क करें।'
-                        : 'Direct workshop phone / WhatsApp number is pending owner update. Use email, online booking, or the enquiry form on this page.'}
-                    </p>
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <a
+                          href={SRM_BRAND.primaryTelHref}
+                          className="inline-flex items-center gap-1.5 font-bold text-[#10243A] hover:text-[#EA580C]"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+                          <span>{SRM_BRAND.primaryPhoneDisplay}</span>
+                        </a>
+                        <a
+                          href={SRM_BRAND.secondaryTelHref}
+                          className="inline-flex items-center gap-1.5 font-bold text-[#10243A] hover:text-[#EA580C]"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+                          <span>{SRM_BRAND.secondaryPhoneDisplay}</span>
+                        </a>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={SRM_BRAND.primaryWhatsAppHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[#15803D] font-bold px-3 py-1.5 text-xs transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>WhatsApp {SRM_BRAND.primaryPhone}</span>
+                        </a>
+                        <a
+                          href={SRM_BRAND.secondaryWhatsAppHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[#15803D] font-bold px-3 py-1.5 text-xs transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>WhatsApp {SRM_BRAND.secondaryPhone}</span>
+                        </a>
+                      </div>
+                    </div>
                   )}
 
                   {WORKSHOP_CONFIG.hasVerifiedWhatsapp && (

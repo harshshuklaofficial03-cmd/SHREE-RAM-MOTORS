@@ -1,5 +1,7 @@
 'use client';
 
+import { ArrivalFields } from '@/components/arrival-fields';
+
 import * as React from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -55,7 +57,9 @@ function BookServiceContent() {
     fuelType: 'PETROL',
     serviceCategory: initialServiceValue,
     preferredDate: '',
-    preferredTimeSlot: (TIME_SLOTS[0] as string) || '09:00 - 10:00',
+    preferredTimeSlot: (TIME_SLOTS[0] as string) || '10:00 - 11:00',
+    arrivalMode: 'SELF_DROP_OFF',
+    pickupAddress: '',
     notes: '',
   });
 
@@ -119,6 +123,9 @@ function BookServiceContent() {
       newErrors.preferredDate = copy.booking.errDate;
     }
 
+    if (formData.arrivalMode === 'HOME_PICKUP' && !formData.pickupAddress.trim()) {
+      newErrors.pickupAddress = lang === 'hi' ? 'पिकअप का पूरा पता दर्ज करें।' : 'Enter the pickup address.';
+    }
     setErrors(newErrors);
 
     // Move keyboard/screen-reader focus to first invalid input (modern forms guidance)
@@ -160,6 +167,8 @@ function BookServiceContent() {
           serviceCategory: formData.serviceCategory,
           preferredDate: formData.preferredDate,
           preferredTimeSlot: formData.preferredTimeSlot,
+          arrivalMode: formData.arrivalMode,
+          pickupAddress: formData.pickupAddress.trim(),
           notes: formData.notes.trim() || undefined,
         }),
       });
@@ -281,6 +290,12 @@ function BookServiceContent() {
                     {confirmedBooking.preferredDate} · {confirmedBooking.preferredTimeSlot}
                   </dd>
                 </div>
+                <div>
+                  <dt className="text-[#64748B]">{lang === 'hi' ? 'गाड़ी पहुँचाने का तरीका' : 'Vehicle arrival'}</dt>
+                  <dd>{formData.arrivalMode === 'HOME_PICKUP'
+                    ? (lang === 'hi' ? 'घर से पिकअप' : 'Home pickup') : (lang === 'hi' ? 'खुद वर्कशॉप लाएँ' : 'Self drop-off')}</dd>
+                  {formData.arrivalMode === 'HOME_PICKUP' && <dd>{formData.pickupAddress}</dd>}
+                </div>
               </dl>
 
               <div className="flex flex-wrap gap-3 pt-2">
@@ -307,7 +322,9 @@ function BookServiceContent() {
                       fuelType: 'PETROL',
                       serviceCategory: WORKSHOP_SERVICE_CATALOG[0]!.en.name,
                       preferredDate: '',
-                      preferredTimeSlot: (TIME_SLOTS[0] as string) || '09:00 - 10:00',
+                      preferredTimeSlot: (TIME_SLOTS[0] as string) || '10:00 - 11:00',
+                      arrivalMode: 'SELF_DROP_OFF',
+                      pickupAddress: '',
                       notes: '',
                     });
                   }}
@@ -542,6 +559,9 @@ function BookServiceContent() {
                       </div>
                     </div>
 
+                    <ArrivalFields mode={formData.arrivalMode} address={formData.pickupAddress} hindi={lang === 'hi'}
+                      onChange={(arrivalMode, pickupAddress) => setFormData({ ...formData, arrivalMode, pickupAddress })} />
+                    {errors.pickupAddress && <p role="alert" className="text-sm text-red-700">{errors.pickupAddress}</p>}
                     <div>
                       <Label htmlFor="notes">{copy.booking.notesLabel}</Label>
                       <Textarea

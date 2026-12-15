@@ -1,3 +1,4 @@
+import { netInvoiceAmount } from '@/lib/invoice-balance';
 import type { UserRole } from './permissions';
 import type {
   WorkshopInventoryRecord,
@@ -7,6 +8,8 @@ import type {
 } from '@/lib/domain-types';
 
 export interface InventoryItemDto {
+  barcode?: string;
+  quantityReserved?: number;
   id: string;
   partNumber: string;
   name: string;
@@ -45,6 +48,8 @@ export function redactInventoryForRole(
   const base: InventoryItemDto = {
     id: item.id,
     partNumber: item.partNumber,
+    barcode: item.barcode,
+    quantityReserved: item.quantityReserved || 0,
     name: item.name,
     category: item.category,
     quantityInStock: item.quantityInStock,
@@ -185,10 +190,10 @@ export function buildFinancialReportForAdmin(params: {
   inventory: WorkshopInventoryRecord[];
 }): AdminFinancialReportDto {
   const { invoices, expenses, inventory } = params;
-  const totalInvoicedPaise = invoices.reduce((sum, i) => sum + i.totalAmountPaise, 0);
-  const paidRevenuePaise = invoices
-    .filter((i) => i.status === 'PAID')
-    .reduce((sum, i) => sum + i.totalAmountPaise, 0);
+  const issuedInvoices = invoices.filter(invoice => invoice.status !== 'DRAFT');
+  const totalInvoicedPaise = issuedInvoices.reduce((sum, invoice) => sum + netInvoiceAmount(invoice), 0);
+  const paidRevenuePaise = issuedInvoices.reduce((sum, invoice) =>
+    sum + (invoice.status === 'PAID' ? netInvoiceAmount(invoice) : invoice.paidAmountPaise || 0), 0);
   const totalExpensesPaise = expenses.reduce((sum, e) => sum + e.amountPaise, 0);
 
   const supplierPaymentsPaise = expenses
@@ -222,7 +227,7 @@ export function buildFinancialReportForAdmin(params: {
     return {
       status,
       count: matching.length,
-      totalPaise: matching.reduce((s, c) => s + c.totalAmountPaise, 0),
+      totalPaise: matching.reduce((s, c) => s + netInvoiceAmount(c), 0),
     };
   });
 

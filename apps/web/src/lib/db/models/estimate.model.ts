@@ -7,6 +7,8 @@ export interface IEstimateItem {
   quantity: number;
   unitPricePaise: number;
   isLabor: boolean;
+  customerSupplied?: boolean;
+  hours?: number;
 }
 
 export interface IEstimate {
@@ -15,6 +17,13 @@ export interface IEstimate {
   vehicleId: mongoose.Types.ObjectId;
   jobCardId?: mongoose.Types.ObjectId;
   items: IEstimateItem[];
+  revision?: number;
+  approvalDigest?: string;
+  decisionSource?: 'link' | 'in_person';
+  decidedAt?: Date;
+  decisionNote?: string;
+  discountPaise?: number;
+  gstRatePercent?: number;
   subtotalPaise: number;
   taxAmountPaise: number;
   totalAmountPaise: number;
@@ -30,6 +39,8 @@ const EstimateItemSchema = new Schema<IEstimateItem>(
     description: { type: String, required: true, trim: true },
     quantity: { type: Number, required: true, min: 1, default: 1 },
     unitPricePaise: { type: Number, required: true, min: 0 },
+    customerSupplied: { type: Boolean, default: false },
+    hours: { type: Number },
     isLabor: { type: Boolean, default: false },
   },
   { _id: true },
@@ -63,6 +74,13 @@ const EstimateSchema = new Schema<IEstimate>(
       index: true,
     },
     items: [EstimateItemSchema],
+    revision: { type: Number },
+    approvalDigest: { type: String, select: false, index: true, sparse: true },
+    decisionSource: { type: String, enum: ['link', 'in_person'] },
+    decidedAt: { type: Date },
+    decisionNote: { type: String, maxlength: 500 },
+    discountPaise: { type: Number, min: 0 },
+    gstRatePercent: { type: Number, min: 0, max: 28 },
     subtotalPaise: {
       type: Number,
       required: true,

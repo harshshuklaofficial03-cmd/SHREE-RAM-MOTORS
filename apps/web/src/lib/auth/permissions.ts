@@ -167,9 +167,17 @@ export const ADMIN_ONLY_ROUTES = [
   '/dashboard/team',
   '/dashboard/settings',
   '/dashboard/audit-logs',
+  '/dashboard/admin',
+  '/admin',
+  '/owner',
 ] as const;
 
+const ADMIN_PUBLIC_LOGIN_ALIASES = new Set(['/admin/login', '/owner/login']);
+
 export function isAdminOnlyPath(pathname: string): boolean {
+  if (ADMIN_PUBLIC_LOGIN_ALIASES.has(pathname)) {
+    return false;
+  }
   return ADMIN_ONLY_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
