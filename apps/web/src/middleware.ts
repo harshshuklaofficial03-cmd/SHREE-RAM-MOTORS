@@ -15,6 +15,24 @@ const LOGIN_ALIAS_TARGETS: Record<string, string> = {
 };
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
+function getCanonicalHostname(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  try {
+    return new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+const TRUSTED_PRODUCTION_HOSTNAMES = new Set(
+  [
+    'hreerammotors-prayagraj.netlify.app',
+    getCanonicalHostname(process.env.NEXT_PUBLIC_SITE_URL),
+    getCanonicalHostname(process.env.NEXT_PUBLIC_APP_URL),
+    getCanonicalHostname(process.env.URL),
+  ].filter(Boolean),
+);
+
 function extractHostname(hostHeader: string | null): string {
   if (!hostHeader) return '';
   const first = hostHeader.split(',')[0]?.trim().toLowerCase() || '';
@@ -26,6 +44,22 @@ function extractHostname(hostHeader: string | null): string {
 }
 
 function isExternalTunnelRequest(request: NextRequest): boolean {
+  const host = extractHostname(request.headers.get('host'));
+  const forwardedHost = extractHostname(request.headers.get('x-forwarded-host'));
+
+  if (host.endsWith('.trycloudflare.com') || forwardedHost.endsWith('.trycloudflare.com')) {
+    return true;
+  }
+
+  const effectiveHost = forwardedHost || host;
+  if (effectiveHost && TRUSTED_PRODUCTION_HOSTNAMES.has(effectiveHost)) {
+    // Reject if an untrusted host header is mismatched alongside a trusted one
+    if (host && forwardedHost && !TRUSTED_PRODUCTION_HOSTNAMES.has(host) && !LOCAL_HOSTNAMES.has(host)) {
+      return true;
+    }
+    return false;
+  }
+
   if (
     request.headers.has('cf-ray') ||
     request.headers.has('cf-connecting-ip') ||
@@ -34,12 +68,6 @@ function isExternalTunnelRequest(request: NextRequest): boolean {
     return true;
   }
 
-  const host = extractHostname(request.headers.get('host'));
-  const forwardedHost = extractHostname(request.headers.get('x-forwarded-host'));
-
-  if (host.endsWith('.trycloudflare.com') || forwardedHost.endsWith('.trycloudflare.com')) {
-    return true;
-  }
   if (forwardedHost && !LOCAL_HOSTNAMES.has(forwardedHost)) {
     return true;
   }
