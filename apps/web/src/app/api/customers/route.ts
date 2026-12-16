@@ -1,30 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
+import {
+  connectToDatabase,
+  requireStorageMode,
+  toApiErrorResponse,
+} from '@/lib/db/mongodb';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { requireAuth } from '@/lib/auth/session';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { redactCustomerForRole } from '@/lib/auth/redaction';
+import { getDemoStore } from '@/lib/services/workshop-store';
 import { escapeRegex } from '@/lib/utils';
 
 export async function GET(request: NextRequest) {
-  // Protect customer list — requires OWNER or SUPERVISOR role
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  // Protect customer list — requires OWNER or SUPERVISOR with CUSTOMERS_MANAGE permission
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.CUSTOMERS_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
 
-  if (!isMongoConfigured()) {
-    return NextResponse.json({
-      success: true,
-      data: {
-        items: [],
-        total: 0,
-        isPersisted: false,
-        note: 'MongoDB is pending configuration. Running in demo mode.',
-      },
-      error: null,
-    });
-  }
-
   try {
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const items = getDemoStore().customers.map((c) =>
+        redactCustomerForRole(c, auth.session.role),
+      );
+      return NextResponse.json({
+        success: true,
+        data: { items, total: items.length, isPersisted: false },
+        error: null,
+      });
+    }
+
     await connectToDatabase();
     const url = new URL(request.url);
     const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
@@ -48,10 +54,19 @@ export async function GET(request: NextRequest) {
       CustomerModel.countDocuments(filter),
     ]);
 
+    const sanitizedItems =
+      auth.session.role === 'OWNER'
+        ? items
+        : items.map((item) => {
+            const { totalSpentPaise: _omitted, ...rest } =
+              item as unknown as Record<string, unknown>;
+            return rest;
+          });
+
     return NextResponse.json({
       success: true,
       data: {
-        items,
+        items: sanitizedItems,
         total,
         page,
         limit,
@@ -60,21 +75,13 @@ export async function GET(request: NextRequest) {
       error: null,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to retrieve customers';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to retrieve customers');
   }
 }
 
 export async function POST(request: NextRequest) {
-  // Protect customer creation — requires OWNER or SUPERVISOR role
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  // Protect customer creation — requires OWNER or SUPERVISOR with CUSTOMERS_MANAGE permission
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.CUSTOMERS_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
@@ -106,19 +113,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!isMongoConfigured()) {
-      return NextResponse.json({
-        success: true,
-        data: {
-          id: `cust-demo-${Date.now()}`,
-          fullName: fullName.trim(),
-          phone: cleanPhone,
-          city: city || 'Prayagraj',
-          isPersisted: false,
-          note: 'MongoDB is pending configuration. Customer registered in demo mode.',
-        },
-        error: null,
-      });
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const created = {
+        id: `cust-demo-${Date.now()}`,
+        name: fullName.trim(),
+        phone: `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}`,
+        email: email ? String(email).trim() : '',
+        vehiclesCount: 1,
+        totalSpentPaise: 0,
+        lastVisit: new Date().toISOString().slice(0, 10),
+        status: 'ACTIVE' as const,
+      };
+      getDemoStore().customers.unshift(created);
+      return NextResponse.json(
+        { success: true, data: redactCustomerForRole(created, auth.session.role), error: null },
+        { status: 201 },
+      );
     }
 
     await connectToDatabase();
@@ -157,14 +168,6 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to create customer';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to create customer');
   }
 }

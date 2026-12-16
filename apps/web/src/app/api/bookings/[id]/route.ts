@@ -1,8 +1,18 @@
 import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
+import {
+  connectToDatabase,
+  requireStorageMode,
+  toApiErrorResponse,
+} from '@/lib/db/mongodb';
 import { BookingModel, BookingStatus } from '@/lib/db/models/booking.model';
+import { CustomerModel } from '@/lib/db/models/customer.model';
+import { VehicleModel } from '@/lib/db/models/vehicle.model';
+void CustomerModel;
+void VehicleModel;
 import { requireAuth } from '@/lib/auth/session';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { getDemoStore, recordAuditLog } from '@/lib/services/workshop-store';
 
 const VALID_STATUSES: BookingStatus[] = [
   'pending',
@@ -16,38 +26,37 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: { id: string } },
 ) {
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.BOOKINGS_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
 
   const { id } = params;
 
-  if (!isMongoConfigured()) {
-    return NextResponse.json({
-      success: true,
-      data: {
-        id,
-        status: 'pending',
-        isPersisted: false,
-        note: 'MongoDB is pending configuration. Running in demo mode.',
-      },
-      error: null,
-    });
-  }
-
-  if (!mongoose.Types.ObjectId.isValid(id)) {
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'INVALID_ID', message: 'Invalid booking ID format' },
-      },
-      { status: 400 },
-    );
-  }
-
   try {
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const booking = getDemoStore().bookings.find((b) => b.id === id || b.bookingCode === id);
+      if (!booking) {
+        return NextResponse.json(
+          { success: false, data: null, error: { code: 'NOT_FOUND', message: `Booking ${id} not found` } },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json({ success: true, data: booking, error: null });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        {
+          success: false,
+          data: null,
+          error: { code: 'INVALID_ID', message: 'Invalid booking ID format' },
+        },
+        { status: 400 },
+      );
+    }
+
     await connectToDatabase();
     const booking = await BookingModel.findById(id)
       .populate('customerId')
@@ -71,15 +80,7 @@ export async function GET(
       error: null,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to retrieve booking';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to retrieve booking');
   }
 }
 
@@ -87,7 +88,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: { id: string } },
 ) {
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.BOOKINGS_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
@@ -136,18 +137,29 @@ export async function PATCH(
       );
     }
 
-    if (!isMongoConfigured()) {
-      return NextResponse.json({
-        success: true,
-        data: {
-          id,
-          status: (status as BookingStatus) || 'confirmed',
-          notes: notes || undefined,
-          isPersisted: false,
-          note: 'MongoDB is pending configuration. Status updated in demo mode.',
-        },
-        error: null,
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const target = getDemoStore().bookings.find((b) => b.id === id || b.bookingCode === id);
+      if (!target) {
+        return NextResponse.json(
+          { success: false, data: null, error: { code: 'NOT_FOUND', message: `Booking ${id} not found` } },
+          { status: 404 },
+        );
+      }
+      if (status) {
+        target.status = status.toUpperCase() as typeof target.status;
+      }
+      if (typeof notes === 'string') {
+        target.notes = notes;
+      }
+      await recordAuditLog({
+        actor: auth.session,
+        action: 'BOOKING_UPDATED',
+        resourceType: 'Booking',
+        resourceId: target.bookingCode,
+        summary: `Updated booking ${target.bookingCode} status to ${target.status}.`,
       });
+      return NextResponse.json({ success: true, data: target, error: null });
     }
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -193,20 +205,20 @@ export async function PATCH(
       );
     }
 
+    await recordAuditLog({
+      actor: auth.session,
+      action: 'BOOKING_UPDATED',
+      resourceType: 'Booking',
+      resourceId: id,
+      summary: `Updated booking ${updatedBooking.bookingCode} status to ${updatedBooking.status}.`,
+    });
+
     return NextResponse.json({
       success: true,
       data: updatedBooking,
       error: null,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to update booking';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to update booking');
   }
 }

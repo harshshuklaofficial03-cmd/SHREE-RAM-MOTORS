@@ -4,11 +4,16 @@
 // ──────────────────────────────────────────────
 
 const rawEnvPhone = (process.env.NEXT_PUBLIC_WORKSHOP_PHONE || '').trim();
-const isDummyPhone = !rawEnvPhone || rawEnvPhone.startsWith('[') || /9876543210$/.test(rawEnvPhone.replace(/\D/g, ''));
+const isDummyPhone =
+  !rawEnvPhone ||
+  rawEnvPhone.startsWith('[') ||
+  /9876543210$/.test(rawEnvPhone.replace(/\D/g, ''));
 
 const rawEnvWhatsapp = (process.env.NEXT_PUBLIC_WORKSHOP_WHATSAPP || '').trim();
 const isDummyWhatsapp =
-  !rawEnvWhatsapp || rawEnvWhatsapp.startsWith('[') || /9876543210$/.test(rawEnvWhatsapp.replace(/\D/g, ''));
+  !rawEnvWhatsapp ||
+  rawEnvWhatsapp.startsWith('[') ||
+  /9876543210$/.test(rawEnvWhatsapp.replace(/\D/g, ''));
 
 const rawEnvGstin = (process.env.NEXT_PUBLIC_WORKSHOP_GSTIN || '').trim();
 const isDummyGstin = !rawEnvGstin || rawEnvGstin.startsWith('[');
@@ -44,8 +49,10 @@ export const WORKSHOP_CONFIG = {
 
   operatingHours: {
     weekdays: 'Mon – Thu, Sat – Sun: 10:00 AM – 06:30 PM',
+    weekdaysHi: 'सोम–गुरु, शनि–रवि: सुबह 10:00 – शाम 06:30',
     sunday: 'Sunday: 10:00 AM – 06:30 PM',
     friday: 'Friday: Closed (Prior Appointment Only)',
+    fridayHi: 'शुक्रवार: बंद (केवल पूर्व अपॉइंटमेंट पर)',
     timingBadge: '10:00 AM – 06:30 PM',
   },
 
@@ -69,7 +76,25 @@ export const WORKSHOP_CONFIG = {
   },
 
   backendStatus: {
-    isMongoConfigured: Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim()),
-    isDemoMode: !Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim()),
+    isMongoConfigured: Boolean(
+      process.env.MONGODB_URI && /^mongodb(\+srv)?:\/\/.+/i.test(process.env.MONGODB_URI.trim()),
+    ),
+    isDemoMode:
+      process.env.NODE_ENV !== 'production' &&
+      process.env.ALLOW_DEMO_MODE === 'true' &&
+      !Boolean(
+        process.env.MONGODB_URI && /^mongodb(\+srv)?:\/\/.+/i.test(process.env.MONGODB_URI.trim()),
+      ),
   },
 } as const;
+
+export function getWhatsAppEnquiryUrl(lang: 'en' | 'hi' = 'en'): string {
+  if (!WORKSHOP_CONFIG.hasVerifiedWhatsapp || !WORKSHOP_CONFIG.whatsappNumber) {
+    return '/contact#workshop-desk';
+  }
+  const msg =
+    lang === 'hi'
+      ? 'नमस्ते, मुझे अपनी गाड़ी की सर्विस के बारे में जानकारी चाहिए।'
+      : 'Hello Shree Ram Motors, I would like to enquire about servicing my car.';
+  return `https://wa.me/${WORKSHOP_CONFIG.whatsappNumber}?text=${encodeURIComponent(msg)}`;
+}

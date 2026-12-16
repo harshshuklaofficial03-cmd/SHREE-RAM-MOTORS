@@ -6,6 +6,7 @@ node_modules/
 # Build outputs
 dist/
 .next/
+.next-dev/
 out/
 build/
 
@@ -49,6 +50,10 @@ supabase/.temp/
 
 # Coverage
 coverage/
+
+# Cloudflare / OpenNext build artifacts
+.wrangler/
+.open-next/
 
 # Misc
 *.log

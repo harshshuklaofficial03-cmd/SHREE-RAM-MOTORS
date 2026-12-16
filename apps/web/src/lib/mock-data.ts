@@ -428,6 +428,8 @@ export interface MockJobCard {
     amountPaise: number;
   }>;
   supervisorName: string;
+  assignedMechanicName?: string;
+  estimateStatus?: 'none' | 'sent' | 'approved' | 'rejected';
   estimatedCompletion: string;
   createdAt: string;
 }
@@ -467,7 +469,9 @@ export const INITIAL_JOB_CARDS: MockJobCard[] = [
         amountPaise: 80000,
       },
     ],
-    supervisorName: 'Karan Sharma (Supervisor)',
+    supervisorName: 'Karan Verma (Manager)',
+    assignedMechanicName: 'Suresh Yadav (Senior Diag Tech)',
+    estimateStatus: 'approved',
     estimatedCompletion: 'Today, 05:30 PM',
     createdAt: '2026-10-19T08:30:00Z',
   },
@@ -516,7 +520,9 @@ export const INITIAL_JOB_CARDS: MockJobCard[] = [
         amountPaise: 65000,
       },
     ],
-    supervisorName: 'Karan Sharma (Supervisor)',
+    supervisorName: 'Karan Verma (Manager)',
+    assignedMechanicName: 'Raju Tiwari (Brake & Suspension)',
+    estimateStatus: 'sent',
     estimatedCompletion: 'Tomorrow, 12:00 PM',
     createdAt: '2026-10-18T14:10:00Z',
   },
@@ -555,7 +561,9 @@ export const INITIAL_JOB_CARDS: MockJobCard[] = [
         amountPaise: 350000,
       },
     ],
-    supervisorName: 'Karan Sharma (Supervisor)',
+    supervisorName: 'Karan Verma (Manager)',
+    assignedMechanicName: 'Vikash Patel (Powertrain Tech)',
+    estimateStatus: 'approved',
     estimatedCompletion: 'Completed',
     createdAt: '2026-10-16T10:00:00Z',
   },
@@ -682,6 +690,8 @@ export interface MockInvoice {
   subtotalPaise: number;
   gstPaise: number; // 18% GST (CGST 9% + SGST 9%)
   discountPaise: number;
+  discountApprovalStatus?: 'none' | 'pending' | 'approved' | 'rejected';
+  requestedDiscountPaise?: number;
   totalAmountPaise: number;
   status: 'DRAFT' | 'SENT' | 'PAID' | 'OVERDUE';
 }
@@ -809,6 +819,8 @@ export interface MockExpense {
     | 'Electricity & Utilities'
     | 'Equipment Maintenance'
     | 'Consumables & Shop Supplies'
+    | 'Supplier Payments'
+    | 'Staff Salaries'
     | 'Vendor Invoices'
     | 'Staff Welfare';
   amountPaise: number;
@@ -824,39 +836,95 @@ export const INITIAL_EXPENSES: MockExpense[] = [
     title: 'Workshop Premises Monthly Lease',
     category: 'Workshop Rent',
     amountPaise: 7500000, // ₹75,000
-    date: '2026-10-01',
-    vendorOrRecipient: 'Industrial Estate Property Trust',
-    invoiceOrReceiptRef: 'RENT-OCT-2026',
-    recordedBy: 'Owner / Admin',
+    date: '2026-12-01',
+    vendorOrRecipient: 'Phaphamau Commercial Trust',
+    invoiceOrReceiptRef: 'RENT-DEC-2026',
+    recordedBy: 'Admin (Owner)',
   },
   {
     id: 'exp-02',
     title: 'Three-Phase Commercial Electricity Bill',
     category: 'Electricity & Utilities',
     amountPaise: 1684000, // ₹16,840
-    date: '2026-10-08',
-    vendorOrRecipient: 'State Electricity Distribution Co.',
+    date: '2026-12-04',
+    vendorOrRecipient: 'UPPCL Purvanchal Vidyut',
     invoiceOrReceiptRef: 'EB-CA-4091283',
-    recordedBy: 'Manager / Supervisor',
+    recordedBy: 'Admin (Owner)',
   },
   {
     id: 'exp-03',
-    title: 'Hydraulic 2-Post Lift Calibration & Seal Servicing',
-    category: 'Equipment Maintenance',
-    amountPaise: 650000, // ₹6,500
-    date: '2026-10-12',
-    vendorOrRecipient: 'Apex Garage Equipment Services',
-    invoiceOrReceiptRef: 'INV-APEX-7712',
-    recordedBy: 'Manager / Supervisor',
+    title: 'Castrol & Bosch Parts Batch Settlement',
+    category: 'Supplier Payments',
+    amountPaise: 4250000, // ₹42,500
+    date: '2026-12-05',
+    vendorOrRecipient: 'Castrol & Bosch Distributor Hub',
+    invoiceOrReceiptRef: 'SUP-INV-9921',
+    recordedBy: 'Admin (Owner)',
   },
   {
     id: 'exp-04',
+    title: 'Monthly Workshop Staff & Technician Payroll',
+    category: 'Staff Salaries',
+    amountPaise: 6800000, // ₹68,000
+    date: '2026-12-05',
+    vendorOrRecipient: 'Workshop Team Payroll (4 Staff)',
+    invoiceOrReceiptRef: 'PAY-DEC-2026',
+    recordedBy: 'Admin (Owner)',
+  },
+  {
+    id: 'exp-05',
+    title: 'Hydraulic 2-Post Lift Calibration',
+    category: 'Equipment Maintenance',
+    amountPaise: 650000, // ₹6,500
+    date: '2026-12-06',
+    vendorOrRecipient: 'Apex Garage Equipment Services',
+    invoiceOrReceiptRef: 'INV-APEX-7712',
+    recordedBy: 'Admin (Owner)',
+  },
+  {
+    id: 'exp-06',
     title: 'Shop Consumables (Degreaser, Microfibers, Nitrile Gloves)',
     category: 'Consumables & Shop Supplies',
     amountPaise: 420000, // ₹4,200
-    date: '2026-10-14',
+    date: '2026-12-07',
     vendorOrRecipient: 'AutoSupply Direct Dist.',
     invoiceOrReceiptRef: 'RCPT-98124',
-    recordedBy: 'Manager / Supervisor',
+    recordedBy: 'Admin (Owner)',
+  },
+];
+
+export interface InternalMechanic {
+  id: string;
+  fullName: string;
+  specialization: string;
+  phone: string;
+  assignedBay: string;
+  isActive: boolean;
+}
+
+export const INITIAL_MECHANICS: InternalMechanic[] = [
+  {
+    id: 'mech-01',
+    fullName: 'Suresh Yadav',
+    specialization: 'ECU Diagnostics & Electrical',
+    phone: '94150 22101',
+    assignedBay: 'Bay 2 (Electrical / Diag)',
+    isActive: true,
+  },
+  {
+    id: 'mech-02',
+    fullName: 'Raju Tiwari',
+    specialization: 'Brakes, Suspension & Steering',
+    phone: '94150 22102',
+    assignedBay: 'Bay 1 (Mechanical Lift)',
+    isActive: true,
+  },
+  {
+    id: 'mech-03',
+    fullName: 'Vikash Patel',
+    specialization: 'Engine, Clutch & Transmission',
+    phone: '94150 22103',
+    assignedBay: 'Bay 4 (Heavy Mechanical)',
+    isActive: true,
   },
 ];

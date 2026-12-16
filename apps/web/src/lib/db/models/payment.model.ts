@@ -4,7 +4,10 @@ export type PaymentStatus = 'pending' | 'partial' | 'paid' | 'refunded' | 'faile
 export type PaymentMethod = 'cash' | 'upi' | 'card' | 'bank_transfer';
 
 export interface IPayment {
-  invoiceId: mongoose.Types.ObjectId;
+  paymentId?: string;
+  invoiceId?: mongoose.Types.ObjectId;
+  invoiceNumber?: string;
+  customerName?: string;
   amountPaise: number;
   status: PaymentStatus;
   paymentMethod: PaymentMethod;
@@ -18,11 +21,31 @@ export interface IPayment {
 
 const PaymentSchema = new Schema<IPayment>(
   {
+    paymentId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      uppercase: true,
+      trim: true,
+      index: true,
+    },
     invoiceId: {
       type: Schema.Types.ObjectId,
       ref: 'Invoice',
-      required: true,
+      default: null,
       index: true,
+    },
+    invoiceNumber: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: null,
+      index: true,
+    },
+    customerName: {
+      type: String,
+      trim: true,
+      default: null,
     },
     amountPaise: {
       type: Number,
@@ -63,6 +86,13 @@ const PaymentSchema = new Schema<IPayment>(
   {
     timestamps: true,
   },
+);
+
+PaymentSchema.index({ invoiceId: 1, paidAt: -1 });
+PaymentSchema.index({ status: 1, paidAt: -1 });
+PaymentSchema.index(
+  { invoiceId: 1, transactionRef: 1 },
+  { partialFilterExpression: { transactionRef: { $type: 'string' } } },
 );
 
 export const PaymentModel: Model<IPayment> =

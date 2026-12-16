@@ -1,42 +1,75 @@
-import type { Metadata } from 'next';
-import { Manrope, Inter } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Manrope, Inter, Noto_Sans_Devanagari } from 'next/font/google';
 import './globals.css';
 
 const manrope = Manrope({
   subsets: ['latin'],
-  weight: ['500', '600', '700', '800'],
   variable: '--font-manrope',
   display: 'swap',
 });
 
 const inter = Inter({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-inter',
   display: 'swap',
 });
 
+const notoSansDevanagari = Noto_Sans_Devanagari({
+  subsets: ['devanagari'],
+  variable: '--font-devanagari',
+  display: 'swap',
+});
+
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://shreerammotors.in';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#10243A',
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
-    default: 'Shree Ram Motors — Multi-Brand Automotive Care | Shantipuram, Prayagraj',
-    template: '%s | Shree Ram Motors',
+    default: 'Shree Ram Motors — Car Service & Repair in Shantipuram, Prayagraj',
+    template: '%s | Shree Ram Motors, Prayagraj',
   },
   description:
-    'Multi-brand automotive repair, periodic maintenance, computerized diagnostics, and transparent digital job cards at Shantipuram, Phaphamau, Prayagraj.',
+    'Trusted multi-brand car servicing, periodic maintenance, engine diagnostics, AC repair, brakes, and digital job card tracking in Shantipuram, Phaphamau, Prayagraj, Uttar Pradesh.',
   keywords: [
-    'Shree Ram Motors',
-    'Car service Prayagraj',
-    'Car repair Shantipuram Phaphamau',
-    'Multi-brand car workshop',
-    'Computerized car diagnostics',
-    'Brake and clutch repair',
+    'Car service in Prayagraj',
+    'Car repair workshop in Shantipuram',
+    'Car servicing in Allahabad',
+    'Multi-brand car service in Prayagraj',
+    'Car AC repair in Prayagraj',
+    'Car maintenance in Uttar Pradesh',
+    'Shree Ram Motors Phaphamau',
   ],
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    alternateLocale: ['hi_IN'],
+    siteName: 'Shree Ram Motors',
+    title: 'Shree Ram Motors — Car Service & Repair Workshop in Prayagraj',
+    description:
+      'Transparent car servicing, online bay booking, pre-approved estimates, and live service tracking on Prayagraj–Pratapgarh Road, Shantipuram.',
+    url: '/',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Shree Ram Motors — Car Service in Shantipuram, Prayagraj',
+    description:
+      'Book reliable car servicing, AC repair, brake care, and track your vehicle repair status online in English or Hindi.',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${inter.variable}`}>
-      <body className="min-h-screen bg-[#F8FAFC] text-[#111827] font-sans antialiased selection:bg-[#EA580C] selection:text-white">
+    <html
+      lang="en"
+      className={`${manrope.variable} ${inter.variable} ${notoSansDevanagari.variable}`}
+    >
+      <body className="min-h-screen bg-[#F5F6F8] text-[#1F2937] font-sans antialiased selection:bg-[#EA580C] selection:text-white">
         {children}
       </body>
     </html>

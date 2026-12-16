@@ -7,6 +7,8 @@ export interface ICustomer {
   address?: string;
   city?: string;
   notes?: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  lastVisit?: Date;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -45,6 +47,16 @@ const CustomerSchema = new Schema<ICustomer>(
     notes: {
       type: String,
       default: null,
+    },
+    status: {
+      type: String,
+      enum: ['ACTIVE', 'INACTIVE'],
+      default: 'ACTIVE',
+      index: true,
+    },
+    lastVisit: {
+      type: Date,
+      default: Date.now,
     },
   },
   {

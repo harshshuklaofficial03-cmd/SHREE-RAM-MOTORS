@@ -1,8 +1,13 @@
+import type { ArrivalMode } from '@/lib/intake';
 import mongoose, { Schema, Model } from 'mongoose';
 
 export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
 
 export interface IBooking {
+  arrivalMode?: ArrivalMode;
+  pickupAddress?: string;
+  pickupPersonId?: string;
+  pickupPersonName?: string;
   bookingCode: string;
   customerId?: mongoose.Types.ObjectId;
   vehicleId?: mongoose.Types.ObjectId;
@@ -15,6 +20,7 @@ export interface IBooking {
   preferredDate: string;
   preferredTimeSlot: string;
   notes?: string;
+  idempotencyKey?: string;
   status: BookingStatus;
   confirmedBy?: mongoose.Types.ObjectId;
   createdAt?: Date;
@@ -23,6 +29,10 @@ export interface IBooking {
 
 const BookingSchema = new Schema<IBooking>(
   {
+    arrivalMode: { type: String, enum: ['SELF_DROP_OFF', 'HOME_PICKUP'], default: 'SELF_DROP_OFF' },
+    pickupAddress: { type: String, maxlength: 500, default: '' },
+    pickupPersonId: { type: String, default: '' },
+    pickupPersonName: { type: String, default: '' },
     bookingCode: {
       type: String,
       required: true,
@@ -87,6 +97,11 @@ const BookingSchema = new Schema<IBooking>(
       type: String,
       default: null,
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
     status: {
       type: String,
       enum: ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'],
@@ -101,6 +116,21 @@ const BookingSchema = new Schema<IBooking>(
   },
   {
     timestamps: true,
+  },
+);
+
+BookingSchema.index({
+  registrationNumber: 1,
+  preferredDate: 1,
+  preferredTimeSlot: 1,
+  status: 1,
+});
+BookingSchema.index({ status: 1, preferredDate: 1, createdAt: -1 });
+BookingSchema.index(
+  { idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
   },
 );
 

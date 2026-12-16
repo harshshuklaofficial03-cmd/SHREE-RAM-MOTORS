@@ -4,6 +4,8 @@ export type StockLevel = 'in_stock' | 'low_stock' | 'out_of_stock';
 
 export interface IInventoryItem {
   partNumber: string;
+  barcode?: string;
+  quantityReserved?: number;
   name: string;
   description?: string;
   category: string;
@@ -13,12 +15,15 @@ export interface IInventoryItem {
   reorderLevel: number;
   stockLevel: StockLevel;
   supplier?: string;
+  shelfLocation?: string;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
 const InventoryItemSchema = new Schema<IInventoryItem>(
   {
+    barcode: { type: String, trim: true, uppercase: true },
+    quantityReserved: { type: Number, min: 0, default: 0 },
     partNumber: {
       type: String,
       required: true,
@@ -75,11 +80,21 @@ const InventoryItemSchema = new Schema<IInventoryItem>(
       trim: true,
       default: null,
     },
+    shelfLocation: {
+      type: String,
+      trim: true,
+      default: 'Rack A-1',
+    },
   },
   {
     timestamps: true,
   },
 );
+
+InventoryItemSchema.index({ barcode: 1 }, {
+  name: 'unique_registered_barcode', unique: true,
+  partialFilterExpression: { barcode: { $type: 'string' } },
+});
 
 // Auto calculate stockLevel pre-save
 InventoryItemSchema.pre('save', function () {

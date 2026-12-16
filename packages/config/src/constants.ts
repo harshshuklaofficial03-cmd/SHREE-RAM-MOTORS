@@ -18,9 +18,8 @@ export const BUSINESS_HOURS = {
   days: [1, 2, 3, 4, 5, 6] as readonly number[], // Mon-Sat (0 = Sunday)
 } as const;
 
-/** Time slots for booking */
+/** Time slots for booking (within 10:00 AM - 06:30 PM workshop hours) */
 export const TIME_SLOTS = [
-  '09:00 - 10:00',
   '10:00 - 11:00',
   '11:00 - 12:00',
   '12:00 - 13:00',

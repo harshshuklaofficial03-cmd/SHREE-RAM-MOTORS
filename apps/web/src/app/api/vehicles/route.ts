@@ -1,34 +1,37 @@
 import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
-import { connectToDatabase, isMongoConfigured } from '@/lib/db/mongodb';
+import {
+  connectToDatabase,
+  requireStorageMode,
+  toApiErrorResponse,
+} from '@/lib/db/mongodb';
 import { VehicleModel, FuelType } from '@/lib/db/models/vehicle.model';
 import { CustomerModel } from '@/lib/db/models/customer.model';
 import { requireAuth } from '@/lib/auth/session';
+import { PERMISSIONS } from '@/lib/auth/permissions';
+import { getDemoStore } from '@/lib/services/workshop-store';
 import { escapeRegex } from '@/lib/utils';
 
 const ALLOWED_FUEL_TYPES = new Set<FuelType>(['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID']);
 
 export async function GET(request: NextRequest) {
-  // Protect vehicle list — requires OWNER or SUPERVISOR role
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  // Protect vehicle list — requires OWNER or SUPERVISOR with VEHICLES_MANAGE permission
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.VEHICLES_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
 
-  if (!isMongoConfigured()) {
-    return NextResponse.json({
-      success: true,
-      data: {
-        items: [],
-        total: 0,
-        isPersisted: false,
-        note: 'MongoDB is pending configuration. Running in demo mode.',
-      },
-      error: null,
-    });
-  }
-
   try {
+    const mode = await requireStorageMode();
+    if (mode === 'demo') {
+      const items = getDemoStore().vehicles;
+      return NextResponse.json({
+        success: true,
+        data: { items, total: items.length, isPersisted: false },
+        error: null,
+      });
+    }
+
     await connectToDatabase();
     const url = new URL(request.url);
     const limit = Math.max(1, Math.min(Number(url.searchParams.get('limit')) || 20, 100));
@@ -82,21 +85,13 @@ export async function GET(request: NextRequest) {
       error: null,
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to retrieve vehicles';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to retrieve vehicles');
   }
 }
 
 export async function POST(request: NextRequest) {
-  // Protect vehicle creation — requires OWNER or SUPERVISOR role
-  const auth = await requireAuth(['OWNER', 'SUPERVISOR']);
+  // Protect vehicle creation — requires OWNER or SUPERVISOR with VEHICLES_MANAGE permission
+  const auth = await requireAuth(['OWNER', 'SUPERVISOR'], PERMISSIONS.VEHICLES_MANAGE);
   if ('errorResponse' in auth) {
     return auth.errorResponse;
   }
@@ -154,22 +149,24 @@ export async function POST(request: NextRequest) {
     const normalizedFuel = normalizedFuelRaw as FuelType;
 
     const cleanReg = registrationNumber.trim().toUpperCase();
+    const mode = await requireStorageMode();
 
-    if (!isMongoConfigured()) {
-      return NextResponse.json({
-        success: true,
-        data: {
-          id: `veh-demo-${Date.now()}`,
-          registrationNumber: cleanReg,
-          make: make.trim(),
-          model: model.trim(),
-          year: Number(year) || new Date().getFullYear(),
-          fuelType: normalizedFuel,
-          isPersisted: false,
-          note: 'MongoDB is pending configuration. Vehicle registered in demo mode.',
-        },
-        error: null,
-      });
+    if (mode === 'demo') {
+      const created = {
+        id: `veh-demo-${Date.now()}`,
+        registrationNumber: cleanReg,
+        make: make.trim(),
+        model: model.trim(),
+        year: Number(year) || new Date().getFullYear(),
+        fuelType: normalizedFuel,
+        color: color ? String(color).trim() : 'Standard',
+        odometerKm: Number(odometerKm) || 0,
+        ownerName: 'Demo Customer',
+        ownerPhone: 'On File',
+        lastServiceDate: new Date().toISOString().slice(0, 10),
+      };
+      getDemoStore().vehicles.unshift(created);
+      return NextResponse.json({ success: true, data: created, error: null }, { status: 201 });
     }
 
     if (!customerId || typeof customerId !== 'string' || !mongoose.Types.ObjectId.isValid(customerId)) {
@@ -234,14 +231,6 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to create vehicle';
-    return NextResponse.json(
-      {
-        success: false,
-        data: null,
-        error: { code: 'SERVER_ERROR', message },
-      },
-      { status: 500 },
-    );
+    return toApiErrorResponse(err, 'Failed to create vehicle');
   }
 }
