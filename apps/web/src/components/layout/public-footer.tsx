@@ -83,11 +83,6 @@ export function PublicFooter() {
                   {copy.nav.contact}
                 </Link>
               </li>
-              <li>
-                <Link href="/dashboard/login" prefetch={false} className="text-[#CBD5E1] hover:text-white transition-colors">
-                  {copy.nav.staffPortal}
-                </Link>
-              </li>
             </ul>
           </div>
 
