@@ -217,3 +217,24 @@ Executed `node --dns-result-order=ipv4first ...test-daily-wage-payroll.cjs` (`20
 - `PASS`: Confirmed `1` backup file exists in `scratch/backups/` (gitignored).
 - `PASS`: Confirmed AES-256-GCM encryption round-trip and wrong-passphrase tamper rejection.
 - `PENDING` (private credentials required): Live read-only check of `shree_ram_motors` collections, indexes, permanent accounts (`shreerammotors.admin@gmail.com`, `shreerammotors.supervisor@gmail.com`), and `0` synthetic accounts requires `PROD_MONGODB_URI` in the user's private shell.
+
+## Next.js 16.5.2 security upgrade & audit
+
+- **Local Rollback Checkpoint:** Committed `chore(checkpoint): pre-Next.js-upgrade baseline` before upgrading dependencies (no `.env.local` or `scratch/backups/` files staged).
+- **Upgrades Applied:**
+  - Patched `mongodb`/`mongoose` critical advisories via `npm audit fix`.
+  - Upgraded `@srm/web` to `next@16.5.2`, `eslint-config-next@16.5.2`, and `eslint@^9` (keeping React 18 compatible).
+  - Updated `cookies()` to `await cookies()` in `apps/web/src/app/(public)/layout.tsx` and `apps/web/src/lib/auth/session.ts`.
+- **Actual Verification Results:**
+  - `npm audit --omit=dev --audit-level=high`: **0 critical** vulnerabilities (`next`, `mongodb`, `mongoose`, and `postcss` advisories cleared). Only `zod <4.6.6` (major breaking bump to `zod@4`) remains.
+  - `npx tsc --noEmit -p apps/web/tsconfig.json`: `PASS` (exit code `0`).
+  - `npm --prefix apps/web run build` (`Next.js 16.5.2 Turbopack`): `PASS` (exit code `0`, `51/51` static pages + all dynamic APIs & middleware).
+  - Non-blocking deprecation warnings noted for future maintenance: React 18 support deprecated in Next 16 (removed in Next 17) and `middleware` convention deprecated in favor of `proxy`.
+
+## Zod 4.6.7 security upgrade & zero production vulnerabilities
+
+- Upgraded `@srm/validation` to `zod@4.6.7` (no `--force` used).
+- `npm --prefix packages/validation run build`: `PASS` (exit code `0`, full Zod 4 compatibility).
+- `npm audit --omit=dev --audit-level=high`: `PASS` (**`found 0 vulnerabilities`**).
+- `npx tsc --noEmit -p apps/web/tsconfig.json`: `PASS` (exit code `0`).
+- `npm --prefix apps/web run build` (`Next.js 16.5.2 Turbopack`): `PASS` (exit code `0`, compiled in `5.1s`, `51/51` static pages + all dynamic APIs & middleware).

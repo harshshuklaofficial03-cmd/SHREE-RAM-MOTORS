@@ -7,8 +7,8 @@ import { LanguageProvider } from '@/components/public/language-context';
 import { WORKSHOP_CONFIG } from '@/lib/config';
 import type { PublicLang } from '@/lib/i18n/public-translations';
 
-export default function PublicLayout({ children }: { children: React.ReactNode }) {
-  const langCookie = cookies().get('srm_lang')?.value;
+export default async function PublicLayout({ children }: { children: React.ReactNode }) {
+  const langCookie = (await cookies()).get('srm_lang')?.value;
   const initialLang: PublicLang = langCookie === 'hi' ? 'hi' : 'en';
 
   const autoRepairJsonLd: Record<string, unknown> = {

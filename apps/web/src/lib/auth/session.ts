@@ -18,7 +18,7 @@ export type { SessionPayload } from './token';
  * Retrieve verified session payload from the request's HttpOnly cookie.
  */
 export async function getServerSession(): Promise<SessionPayload | null> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
   if (!token) {
