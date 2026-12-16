@@ -215,7 +215,10 @@ export function toApiErrorResponse(
         data: null,
         error: {
           code: err.code,
-          message: err.message,
+          message:
+            process.env.NODE_ENV === 'production'
+              ? 'Service is temporarily unavailable. Please try again shortly.'
+              : err.message,
         },
       },
       { status: err.statusCode },

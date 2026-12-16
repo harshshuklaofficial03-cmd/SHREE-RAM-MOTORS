@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
   connectToDatabase,
-  hasUriPlaceholder,
   isDemoModeEnabled,
   isMongoConfigured,
 } from '@/lib/db/mongodb';
@@ -12,7 +11,6 @@ export async function GET() {
   const startedAt = Date.now();
   const configured = isMongoConfigured();
   const demoMode = isDemoModeEnabled();
-  const rawUri = process.env.MONGODB_URI?.trim() || '';
 
   if (!configured) {
     if (demoMode) {
@@ -22,14 +20,10 @@ export async function GET() {
         connected: false,
         demoMode: true,
         latencyMs: Date.now() - startedAt,
-        message: 'Running in explicit non-production development demo mode (ALLOW_DEMO_MODE=true).',
+        message: 'Running in explicit non-production development demo mode.',
         timestamp: new Date().toISOString(),
       });
     }
-
-    const message = hasUriPlaceholder(rawUri)
-      ? 'MONGODB_URI contains an unreplaced <db_password> placeholder.'
-      : 'MONGODB_URI is not configured in environment variables.';
 
     return NextResponse.json(
       {
@@ -38,7 +32,7 @@ export async function GET() {
         connected: false,
         demoMode: false,
         latencyMs: Date.now() - startedAt,
-        message,
+        message: 'Database service is not configured.',
         timestamp: new Date().toISOString(),
       },
       { status: 503 },
@@ -66,8 +60,7 @@ export async function GET() {
       },
       { status: isConnected ? 200 : 503 },
     );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Database connection error';
+  } catch {
     return NextResponse.json(
       {
         status: 'error',
@@ -75,7 +68,7 @@ export async function GET() {
         connected: false,
         demoMode: false,
         latencyMs: Date.now() - startedAt,
-        error: message,
+        error: 'Database service is temporarily unavailable.',
         timestamp: new Date().toISOString(),
       },
       { status: 503 },
