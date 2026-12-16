@@ -1,6 +1,6 @@
 [build]
   base = "."
-  command = "npm --prefix packages/config run build && npm --prefix packages/validation run build && npm --prefix apps/web run build"
+  command = "npm --prefix packages/types run build && npm --prefix packages/config run build && npm --prefix packages/validation run build && npm --prefix apps/web run build"
   publish = "apps/web/.next"
 
 [[plugins]]
