@@ -62,11 +62,15 @@ export function hasUriPlaceholder(uri: string): boolean {
   return /<(?:db_)?password>|<user(?:name)?>|%3C(?:db_)?password%3E/i.test(uri);
 }
 
+function normalizeMongoUri(raw?: string): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
 /**
  * Check whether MONGODB_URI is populated with a valid non-placeholder MongoDB URI.
  */
 export function isMongoConfigured(): boolean {
-  const uri = process.env.MONGODB_URI?.trim();
+  const uri = normalizeMongoUri(process.env.MONGODB_URI);
   if (!uri) return false;
   if (hasUriPlaceholder(uri)) return false;
   return /^mongodb(\+srv)?:\/\/.+/i.test(uri);
@@ -129,7 +133,7 @@ export async function connectToDatabase(): Promise<typeof mongoose> {
     throw new Error('Database models failed to register.');
   }
 
-  const uri = process.env.MONGODB_URI?.trim();
+  const uri = normalizeMongoUri(process.env.MONGODB_URI);
 
   if (!uri || !/^mongodb(\+srv)?:\/\/.+/i.test(uri)) {
     throw new DatabaseUnavailableError(

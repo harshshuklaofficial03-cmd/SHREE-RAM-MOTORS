@@ -26,7 +26,7 @@ function getCanonicalHostname(rawUrl?: string): string {
 
 const TRUSTED_PRODUCTION_HOSTNAMES = new Set(
   [
-    'hreerammotors-prayagraj.netlify.app',
+    'shreerammotors-prayagraj.netlify.app',
     getCanonicalHostname(process.env.NEXT_PUBLIC_SITE_URL),
     getCanonicalHostname(process.env.NEXT_PUBLIC_APP_URL),
     getCanonicalHostname(process.env.URL),
